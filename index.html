@@ -1121,6 +1121,9 @@
         });
 
         // Click logic to handle single (network), double (focus single), and triple (network) selection
+        let manualClickCount = 0;
+        let manualClickTimer = null;
+
         window.addEventListener('click', (event) => {
             if (appMode === 'select' && event.button === 0 && !event.target.closest('#ui-container')) {
                 if (Math.abs(event.clientX - boxStartPos.x) > 5 || Math.abs(event.clientY - boxStartPos.y) > 5) {
@@ -1138,8 +1141,60 @@
                 if (intersects.length > 0) {
                     const hitObj = intersects[0].object;
                     const group = hitObj.parent;
+                    window.lastSelectionHitPoint = intersects[0].point.clone();
 
-                    if (event.detail === 3) {
+                    manualClickCount++;
+
+                    if (manualClickCount === 1) {
+                        manualClickTimer = setTimeout(() => {
+                            // Single click logic
+                            if (!event.shiftKey) selectedElements = [];
+
+                            // If the hitObj has its own parent 'Group' as a fitting, we want the root pipeGroup
+                            const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent.parent : group;
+
+                            targetGroup.children.forEach(child => {
+                                if (child.userData) {
+                                    const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === targetGroup && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
+                                    if (existIdx === -1) {
+                                        selectedElements.push({
+                                            pipeGroup: targetGroup,
+                                            type: child.userData.type,
+                                            index: child.userData.index,
+                                            startIndex: child.userData.startIndex,
+                                            endIndex: child.userData.endIndex
+                                        });
+                                    }
+                                }
+                            });
+                            statusText.innerText = `Status: Single Component Network Selected. Press M to Move.`;
+                            manualClickCount = 0;
+                        }, 250);
+                    } else if (manualClickCount === 2) {
+                        clearTimeout(manualClickTimer);
+                        manualClickTimer = setTimeout(() => {
+                            // Double click: Focus and select single specific segment/joint
+                            if (!event.shiftKey) selectedElements = [];
+
+                            const targetHitObj = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent : hitObj;
+                            const targetGroup = targetHitObj.parent;
+
+                            const newSel = {
+                                pipeGroup: targetGroup,
+                                type: targetHitObj.userData.type,
+                                index: targetHitObj.userData.index,
+                                startIndex: targetHitObj.userData.startIndex,
+                                endIndex: targetHitObj.userData.endIndex
+                            };
+
+                            const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
+                            if (existIdx === -1) selectedElements.push(newSel);
+
+                            statusText.innerText = `Status: Focused on ${targetHitObj.userData.type}. Press P to draw from here.`;
+                            manualClickCount = 0;
+                        }, 250);
+                    } else if (manualClickCount === 3) {
+                        clearTimeout(manualClickTimer);
                         // Triple click: Select entire physical network connected to this object
                         const connected = new Set([group]);
                         const queue = [group];
@@ -1185,58 +1240,14 @@
                                 }
                             });
                         });
-
                         statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move.`;
-
-                    } else if (event.detail === 1) {
-                        // Single click: Select immediate standalone component only
-                        if (!event.shiftKey) selectedElements = [];
-
-                        // If the hitObj has its own parent 'Group' as a fitting, we want the root pipeGroup
-                        const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent.parent : group;
-
-                        targetGroup.children.forEach(child => {
-                            if (child.userData) {
-                                const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === targetGroup && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
-                                if (existIdx === -1) {
-                                    selectedElements.push({
-                                        pipeGroup: targetGroup,
-                                        type: child.userData.type,
-                                        index: child.userData.index,
-                                        startIndex: child.userData.startIndex,
-                                        endIndex: child.userData.endIndex
-                                    });
-                                }
-                            }
-                        });
-
-                        statusText.innerText = `Status: Single Component Selected. Press M to Move.`;
-
-                    } else if (event.detail === 2) {
-                        // Double click: Focus and select single specific segment/joint
-                        if (!event.shiftKey) selectedElements = [];
-
-                        const targetHitObj = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent : hitObj;
-                        const targetGroup = targetHitObj.parent;
-
-                        const newSel = {
-                            pipeGroup: targetGroup,
-                            type: targetHitObj.userData.type,
-                            index: targetHitObj.userData.index,
-                            startIndex: targetHitObj.userData.startIndex,
-                            endIndex: targetHitObj.userData.endIndex
-                        };
-
-                        const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
-                        if (existIdx === -1) selectedElements.push(newSel);
-
-                        statusText.innerText = `Status: Focused on ${targetHitObj.userData.type}. Press P to draw from here.`;
+                        manualClickCount = 0;
                     }
-                    window.lastSelectionHitPoint = intersects[0].point.clone();
                 } else if (!event.shiftKey) {
                     selectedElements = [];
                     window.lastSelectionHitPoint = null;
                     statusText.innerText = "Status: Selection cleared.";
+                    manualClickCount = 0;
                 }
             }
         });
