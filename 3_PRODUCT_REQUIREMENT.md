@@ -101,7 +101,7 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC3:** **Intelligent Alignment:** Replaced fittings automatically rotate and orient their 3D geometry to seamlessly align with the ingress and egress vectors of the connected pipes (e.g., a valve wheel facing outward/upward relative to the pipe run).
 - **AC4:** **Reducers:** If a **Reducer** fitting is inserted, it inherently alters the dimensional state; any subsequent pipes drawn extending out from the narrow end of the reducer will automatically inherit the new scaled-down pipe radius.
 - **AC5:** Fitting components like **Valves** feature uniquely identifiable geometry (e.g., incorporating a distinctly colored handwheel/handle) to instantly visually differentiate them from standard structural joints.
-
+- **AC6:** **Mathematical Anti-Clipping:** The internal geometry engine will explicitly calculate the adjoining pipe radii and routing angles to ensure that wide, pronounced fitting geometry (like valve wheels, large flanges, or tee ridges) mathematically rotate cleanly into open space and never clip perpendicularly into the structural body of the connected pipes themselves.
 ## 5. UI/UX Requirements
 - **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling. Built utilizing an "Infinite" 3D ground grid. Rather than forcing memory-heavy gigantic bounds, the infinite grid efficiently locks to the camera's coordinates mathematically utilizing a custom fading GLSL shader (making edges dissolve seamlessly into the background to simulate absolute infinity).
 - **Overlay UI:** A minimalistic HTML `div` overlay containing:
