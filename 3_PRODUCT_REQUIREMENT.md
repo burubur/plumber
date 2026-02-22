@@ -51,7 +51,7 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC10:** **Fitting Injection & Elbows:** When pipes route across any angle or bend, the system injects a distinctive universal spherical ball-joint mesh at the node. This serves geometrically as both a **90° Elbow** and a **45° Elbow** (and any other angle) allowing arbitrary routing corners to safely resolve.
 - **AC11:** **Intersections:** If a user draws a new pipe that snaps directly into the *middle* of an existing pipe (instead of an endpoint), the pipeline is split and a **Tee fitting (T-junction)** is generated.
 - **AC12:** If the user clicks a point that is NOT in direct proximity to an existing pipe, it will NOT connect to it, resulting in a strictly separated pipe line.
-- **AC13:** **Manual Length Typing:** After plotting a starting coordinate, instead of merely tracking the cursor via mouse, users can type a specific number (e.g., `10` or `.5`) using the keyboard and press `Enter` to forcibly draw a segment exactly that long extending out across the currently locked axis or relative inferred direction. A responsive UI length badge reflects the typed numerals mid-routing.
+- **AC13:** **Manual Dimensional Routing:** After plotting a starting coordinate, instead of merely tracking the cursor via mouse, the user can explicitly press the **`X`**, **`Y`**, or **`Z`** key to lock the drawing axis, and then immediately type a numeric value (e.g., `5`) using the keyboard and press `Enter`. This forcibly draws a pipe segment extending exactly that specified distance along the locked axis. The default measurement unit is definitively set to **centimeters (cm)**. A responsive UI length badge reflects the typed numerals mid-routing.
 
 ### Journey 3: Clearing the Workspace
 **As a** user, **I want to** reset the canvas, **so that** I can start a new design.
@@ -110,3 +110,42 @@ By adopting this Component-based structural model, we allow users to precisely p
 ## 6. Deployment Architecture
 - **Single-File Integrity:** The entire application (Three.js 3D logic, user interaction state, CSS styling, and component markup) natively compiles down strictly into a single standalone `index.html` file.
 - **Serverless GitHub Pages Ready:** Because it safely relies entirely on client-side ES modules via unpkg without dense framework bundling or trailing backend prerequisites, this single document can be immediately dropped into any static host (like GitHub Pages, Vercel, or Netlify) for instantaneous global deployment and frictionless peer access.
+
+## 7. Competitor Analysis & Market Landscape
+To ensure Plumber's core value proposition addresses real workflow gaps, we've reviewed existing MEP plugins for SketchUp, with a specific focus on **VBO MEP**.
+
+### VBO MEP (Primary Competitor Profile)
+**Free Plugins:**
+- **VBO Piping:** A functional script allowing users to convert 2D grouped edges into 3D pipes, injecting basic fittings at vertices.
+- **VBO Ducting (Basic):** Similar utility focused on simple rectangular and round duct branches.
+
+**Paid Plugins:**
+- **VBO MEP Piping Pro 3:** An advanced, premium suite supporting comprehensive workflow systems (pipes, conduits, cable ladders, drainage). It features dynamic fitting replacements, detailed Bill of Material (BOM) generation, and multi-system integration.
+
+#### VBO Piping Pro 3 Premium Features (For Future Roadmap Reference)
+*Note: The following features are identified from VBO Piping Pro but are explicitly **Excluded (Non-Goals)** for the current 30-Minute Prototype. They are documented here to guide long-term product vision.*
+
+- **Multi-System Support:** Designing not just pipes, but rectanglar ducts, cable trays, cable ladders, and electrical trunking natively.
+- **Dynamic Fitting Substitution:** The ability to manually click an auto-generated fitting (like an elbow) and swap it out for a different specific fitting (e.g., swapping a 90-degree elbow for a Tee, or adding a Reducer Bushing).
+- **Component Catalogs:** Pre-loaded, dimensionally accurate collections of specific real-world materials (e.g., PVC, HDPE, PPR, welded metal, electrical conduit).
+- **2D / 3D Display Toggling:** The ability to instantly strip complex 3D pipe meshes down to simple 2D structural lines (edges) to dramatically improve viewport performance and reduce lag in massive architectural models.
+- **Branch Naming & Color Coding:** Applying custom tags, names, and visual hex colors to specific pipe runs (e.g., coloring all hot water lines red, and cold water lines blue).
+- **Bill of Materials (BOM) Excel Export:** Quantifying every single foot of pipe length and tallying up the exact count of specific fittings, exporting directly to a spreadsheet for contractor purchasing.
+- **Source-Edge Editing:** Going back into an already finalized 3D pipe, extracting its source underlying mathematical line (edge), dragging a vertex, and having the entire 3D pipe mesh re-flow and wrap around the newly modified path. (Note: Plumber is inherently attempting this natively via its Component hierarchy).
+
+### Other Notable SketchUp MEP Plugins
+**Premium / Paid:**
+- **Trimble MEPdesigner:** The official SketchUp Pro extension tailored for contractors with vast electrical/mechanical catalogs.
+- **Medeek Electrical & HVAC:** Niche, highly accurate plugins explicitly built for standard residential and commercial geometry generation.
+- **Stabicad / Revizto:** Enterprise BIM coordination platforms that handle clash detection and issue tracking.
+
+**Free Utility Extensions (Often MacGyvered for MEP):**
+- **Curviloft / Joint Push/Pull:** Extensively used by free-tier users to sweep organic surfaces to fake custom pipes or flexible ducts.
+- **CLF Shape Bender:** Allows bending complex shapes along a path (useful for flexible conduit).
+
+### Strategic Takeaway for Plumber MVP
+VBO MEP demonstrates significant demand for simple, edge-to-pipe generation. However, it requires a heavy desktop host (SketchUp) and paid licensing for advanced features, and relies heavily on a 2-step process (drawing lines, *then* converting to pipes). 
+
+**Plumber's core differentiators:**
+1. **Instant Web Access:** Delivering friction-free routing natively in the browser—accessible anywhere, requiring zero installation.
+2. **Direct Pipe Routing (No Edge Conversion):** Unlike VBO MEP, where users must first sketch bare lines and then convert them, Plumber skips this step entirely. Users directly draw complete 3D pipes in real-time. By default, the application inherently assumes and actively routes a standard plumbing pipe (e.g., **1/2 Inch dimension, Rucika Brand**) instantly upon clicking, allowing for immediate visual feedback and true WYSIWYG (What You See Is What You Get) plumbing design.
