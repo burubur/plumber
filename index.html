@@ -1794,6 +1794,127 @@
                     selectedElements = [];
                     statusText.innerText = `Status: Target segments precisely removed. Select mode ready.`;
                     saveState();
+                } else if (e.key === 'j' || e.key === 'J') {
+                    e.preventDefault();
+                    // Merge/Dissolve selected vertices
+                    const groupsToProcess = new Map();
+                    selectedElements.forEach(sel => {
+                        if (sel.type === 'vertex') {
+                            if (!groupsToProcess.has(sel.pipeGroup)) groupsToProcess.set(sel.pipeGroup, new Set());
+                            groupsToProcess.get(sel.pipeGroup).add(sel.index);
+                        }
+                    });
+
+                    if (groupsToProcess.size === 0) return;
+
+                    groupsToProcess.forEach((toDissolve, group) => {
+                        const pts = group.sourcePoints;
+                        const baseColor = group.materialColor;
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+
+                        const newPts = [];
+                        const newMetaMap = { vertex: {}, edge: {} };
+                        let lastValidEdge = null;
+
+                        for (let i = 0; i < pts.length; i++) {
+                            if (toDissolve.has(i)) {
+                                if (metaMap.edge[i]) lastValidEdge = metaMap.edge[i];
+                                continue;
+                            }
+
+                            newPts.push(pts[i]);
+                            const newIdx = newPts.length - 1;
+                            if (metaMap.vertex[i]) newMetaMap.vertex[newIdx] = metaMap.vertex[i];
+
+                            // To bridge the gap, the edge from the previous preserved vertex needs to span to THIS vertex.
+                            if (newIdx > 0) {
+                                // apply the last valid edge color we've seen since the last preserved point
+                                newMetaMap.edge[newIdx - 1] = lastValidEdge ? lastValidEdge : (metaMap.edge[i - 1] || { color: baseColor });
+                            }
+                            if (metaMap.edge[i]) lastValidEdge = metaMap.edge[i];
+                        }
+
+                        const idx = drawState.allPipes.indexOf(group);
+                        if (idx > -1) drawState.allPipes.splice(idx, 1);
+                        scene.remove(group);
+                        disposePipeMesh(group);
+
+                        if (newPts.length >= 2) {
+                            const newPipe = createStraightPipeMesh(newPts, baseColor, 0.25, newMetaMap);
+                            scene.add(newPipe);
+                            drawState.allPipes.push(newPipe);
+                        }
+                    });
+
+                    selectedElements = [];
+                    statusText.innerText = `Status: Vertices dissolved / Edges merged.`;
+                    saveState();
+                } else if (e.key === 'd' || e.key === 'D') {
+                    e.preventDefault();
+                    // Divide/Subdivide selected edges
+                    const groupsToProcess = new Map();
+                    selectedElements.forEach(sel => {
+                        if (sel.type === 'edge') {
+                            if (!groupsToProcess.has(sel.pipeGroup)) groupsToProcess.set(sel.pipeGroup, new Set());
+                            groupsToProcess.get(sel.pipeGroup).add(sel.startIndex);
+                        }
+                    });
+
+                    if (groupsToProcess.size === 0) return;
+
+                    groupsToProcess.forEach((toSubdivide, group) => {
+                        const pts = group.sourcePoints;
+                        const baseColor = group.materialColor;
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+
+                        const newPts = [];
+                        const newMetaMap = { vertex: {}, edge: {} };
+
+                        for (let i = 0; i < pts.length; i++) {
+                            newPts.push(pts[i]);
+                            const newIdx = newPts.length - 1;
+                            if (metaMap.vertex[i]) newMetaMap.vertex[newIdx] = metaMap.vertex[i];
+
+                            if (i < pts.length - 1) {
+                                if (toSubdivide.has(i)) {
+                                    if (metaMap.edge[i]) newMetaMap.edge[newIdx] = metaMap.edge[i];
+
+                                    const midPt = pts[i].clone().lerp(pts[i + 1], 0.5);
+                                    newPts.push(midPt);
+                                    const midIdx = newPts.length - 1;
+
+                                    // new vertex at midIdx
+                                    newMetaMap.vertex[midIdx] = { color: baseColor, fitting: 'joint' };
+
+                                    // edge originating at midIdx
+                                    if (metaMap.edge[i]) newMetaMap.edge[midIdx] = metaMap.edge[i];
+                                } else {
+                                    if (metaMap.edge[i]) newMetaMap.edge[newIdx] = metaMap.edge[i];
+                                }
+                            }
+                        }
+
+                        const idx = drawState.allPipes.indexOf(group);
+                        if (idx > -1) drawState.allPipes.splice(idx, 1);
+                        scene.remove(group);
+                        disposePipeMesh(group);
+
+                        const newPipe = createStraightPipeMesh(newPts, baseColor, 0.25, newMetaMap);
+                        scene.add(newPipe);
+                        drawState.allPipes.push(newPipe);
+                    });
+
+                    selectedElements = [];
+                    statusText.innerText = `Status: Edges subdivided.`;
+                    saveState();
                 }
             }
             // Numeric Input for Length
