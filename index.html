@@ -1153,100 +1153,101 @@
 
                     if (manualClickCount === 1) {
                         manualClickTimer = setTimeout(() => {
-                            // Single click logic
                             if (!event.shiftKey) selectedElements = [];
 
-                            // If the hitObj has its own parent 'Group' as a fitting, we want the root pipeGroup
-                            const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent.parent : group;
+                            if (globalViewMode === 'pipe') {
+                                // OBJECT MODE: Selecting a pipe selects the entire object
+                                const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent.parent : group;
 
-                            targetGroup.children.forEach(child => {
-                                if (child.userData) {
-                                    const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === targetGroup && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
-                                    if (existIdx === -1) {
-                                        selectedElements.push({
-                                            pipeGroup: targetGroup,
-                                            type: child.userData.type,
-                                            index: child.userData.index,
-                                            startIndex: child.userData.startIndex,
-                                            endIndex: child.userData.endIndex
-                                        });
+                                targetGroup.children.forEach(child => {
+                                    if (child.userData) {
+                                        const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === targetGroup && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
+                                        if (existIdx === -1) {
+                                            selectedElements.push({
+                                                pipeGroup: targetGroup,
+                                                type: child.userData.type,
+                                                index: child.userData.index,
+                                                startIndex: child.userData.startIndex,
+                                                endIndex: child.userData.endIndex
+                                            });
+                                        }
                                     }
-                                }
-                            });
-                            statusText.innerText = `Status: Single Component Network Selected. Press M to Move.`;
+                                });
+                                statusText.innerText = `Status: Object Mode - Pipeline Selected. Press M to Move.`;
+                            } else {
+                                // EDIT MODE: Selecting a pipe isolates explicitly to the internal Geometric Vertex / Edge
+                                const targetHitObj = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent : hitObj;
+                                const targetGroup = targetHitObj.parent;
+
+                                const newSel = {
+                                    pipeGroup: targetGroup,
+                                    type: targetHitObj.userData.type,
+                                    index: targetHitObj.userData.index,
+                                    startIndex: targetHitObj.userData.startIndex,
+                                    endIndex: targetHitObj.userData.endIndex
+                                };
+
+                                const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
+                                if (existIdx === -1) selectedElements.push(newSel);
+
+                                statusText.innerText = `Status: Edit Mode - Focused on ${targetHitObj.userData.type}. Press P to draw from here.`;
+                            }
                             manualClickCount = 0;
                         }, 250);
                     } else if (manualClickCount === 2) {
                         clearTimeout(manualClickTimer);
                         manualClickTimer = setTimeout(() => {
-                            // Double click: Focus and select single specific segment/joint
+                            // DOUBLE CLICK: Select the entire connected physical graph overarching multiple objects
+                            const connected = new Set([group]);
+                            const queue = [group];
+
+                            while (queue.length > 0) {
+                                const current = queue.shift();
+                                drawState.allPipes.forEach(other => {
+                                    if (!connected.has(other)) {
+                                        let sharesPoint = false;
+                                        for (let i = 0; i < current.sourcePoints.length; i++) {
+                                            for (let j = 0; j < other.sourcePoints.length; j++) {
+                                                if (current.sourcePoints[i].distanceTo(other.sourcePoints[j]) < 0.1) {
+                                                    sharesPoint = true;
+                                                    break;
+                                                }
+                                            }
+                                            if (sharesPoint) break;
+                                        }
+                                        if (sharesPoint) {
+                                            connected.add(other);
+                                            queue.push(other);
+                                        }
+                                    }
+                                });
+                            }
+                            const targetGroups = Array.from(connected);
+
                             if (!event.shiftKey) selectedElements = [];
 
-                            const targetHitObj = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent : hitObj;
-                            const targetGroup = targetHitObj.parent;
-
-                            const newSel = {
-                                pipeGroup: targetGroup,
-                                type: targetHitObj.userData.type,
-                                index: targetHitObj.userData.index,
-                                startIndex: targetHitObj.userData.startIndex,
-                                endIndex: targetHitObj.userData.endIndex
-                            };
-
-                            const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
-                            if (existIdx === -1) selectedElements.push(newSel);
-
-                            statusText.innerText = `Status: Focused on ${targetHitObj.userData.type}. Press P to draw from here.`;
+                            targetGroups.forEach(g => {
+                                g.children.forEach(child => {
+                                    if (child.userData) {
+                                        const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === g && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
+                                        if (existIdx === -1) {
+                                            selectedElements.push({
+                                                pipeGroup: g,
+                                                type: child.userData.type,
+                                                index: child.userData.index,
+                                                startIndex: child.userData.startIndex,
+                                                endIndex: child.userData.endIndex
+                                            });
+                                        }
+                                    }
+                                });
+                            });
+                            statusText.innerText = `Status: Deep Network - ${selectedElements.length} Component(s) selected globally.`;
                             manualClickCount = 0;
                         }, 250);
-                    } else if (manualClickCount === 3) {
+                    } else {
+                        // Reset if > 2 clicks
                         clearTimeout(manualClickTimer);
-                        // Triple click: Select entire physical network connected to this object
-                        const connected = new Set([group]);
-                        const queue = [group];
-
-                        while (queue.length > 0) {
-                            const current = queue.shift();
-                            drawState.allPipes.forEach(other => {
-                                if (!connected.has(other)) {
-                                    let sharesPoint = false;
-                                    for (let i = 0; i < current.sourcePoints.length; i++) {
-                                        for (let j = 0; j < other.sourcePoints.length; j++) {
-                                            if (current.sourcePoints[i].distanceTo(other.sourcePoints[j]) < 0.1) {
-                                                sharesPoint = true;
-                                                break;
-                                            }
-                                        }
-                                        if (sharesPoint) break;
-                                    }
-                                    if (sharesPoint) {
-                                        connected.add(other);
-                                        queue.push(other);
-                                    }
-                                }
-                            });
-                        }
-                        const targetGroups = Array.from(connected);
-
-                        if (!event.shiftKey) selectedElements = [];
-
-                        targetGroups.forEach(g => {
-                            g.children.forEach(child => {
-                                if (child.userData) {
-                                    const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === g && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
-                                    if (existIdx === -1) {
-                                        selectedElements.push({
-                                            pipeGroup: g,
-                                            type: child.userData.type,
-                                            index: child.userData.index,
-                                            startIndex: child.userData.startIndex,
-                                            endIndex: child.userData.endIndex
-                                        });
-                                    }
-                                }
-                            });
-                        });
-                        statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move.`;
                         manualClickCount = 0;
                     }
                 } else if (!event.shiftKey) {
