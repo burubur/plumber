@@ -94,6 +94,14 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC3:** If the workspace is empty, it elegantly resets the camera precisely to the default origin starting angle.
 - **AC4:** Pressing and holding the middle mouse scroller wheel securely pivots the camera directly upon the hovered object, making it the "Stationary Object" of rotation while preserving the camera's angle flawlessly.
 
+### Journey 8: Injecting Advanced Plumbing Fittings
+**As a** user, **I want to** insert specialized plumbing components like valves and reducers into my network, **so that** my model represents a functionally accurate mechanical system rather than just abstract lines.
+- **AC1:** The user can select an existing vertex/joint in Select Mode and explicitly trigger a "Fitting Menu" (via UI button or hotkey) to swap the generic spherical joint into a specialized mechanical fitting.
+- **AC2:** **Supported Fitting Types:** The system specifically supports injecting distinctive meshes for: **90° Elbow**, **Reducer**, **Valve**, **Tee Junction**, and **Cross (4-way)**.
+- **AC3:** **Intelligent Alignment:** Replaced fittings automatically rotate and orient their 3D geometry to seamlessly align with the ingress and egress vectors of the connected pipes (e.g., a valve wheel facing outward/upward relative to the pipe run).
+- **AC4:** **Reducers:** If a **Reducer** fitting is inserted, it inherently alters the dimensional state; any subsequent pipes drawn extending out from the narrow end of the reducer will automatically inherit the new scaled-down pipe radius.
+- **AC5:** Fitting components like **Valves** feature uniquely identifiable geometry (e.g., incorporating a distinctly colored handwheel/handle) to instantly visually differentiate them from standard structural joints.
+
 ## 5. UI/UX Requirements
 - **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling. Built utilizing an "Infinite" 3D ground grid. Rather than forcing memory-heavy gigantic bounds, the infinite grid efficiently locks to the camera's coordinates mathematically utilizing a custom fading GLSL shader (making edges dissolve seamlessly into the background to simulate absolute infinity).
 - **Overlay UI:** A minimalistic HTML `div` overlay containing:
