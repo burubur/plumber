@@ -182,6 +182,19 @@
             font-weight: 700;
         }
 
+        .size-menu-item {
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            color: #475569;
+            border-radius: 4px;
+        }
+
+        .size-menu-item:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
         .axis-panel .hint {
             margin-left: 4px;
             font-size: 0.75rem;
@@ -248,69 +261,104 @@
         <div class="excalidraw-panel">
             <p id="status-text" class="status-hint">Status: Ready. Click grid to set Start Point.</p>
             <div class="axis-panel">
-                <span>Lock Axis:</span>
-                <div id="axis-x" class="axis-badge active">X</div>
-                <div id="axis-y" class="axis-badge">Y</div>
-                <div id="axis-z" class="axis-badge">Z</div>
-                <div id="axis-f" class="axis-badge">Free</div>
-                <div id="length-panel" class="length-badge" style="display: none;">Length: <span
-                        id="length-value"></span></div>
-                <span class="hint">(Press X, Y, Z, or F)</span>
+                <span class="axis-badge active" id="axis-x">X-Axis</span>
+                <span class="axis-badge" id="axis-y">Y-Axis</span>
+                <span class="axis-badge" id="axis-z">Z-Axis</span>
+                <span class="axis-badge" id="axis-f">Free</span>
+                <span class="hint">(Press X, Y, Z, or F to lock/unlock)</span>
+                <span id="length-panel" style="display: none;">
+                    <span style="font-size: 0.8rem; margin-left: 8px;">Length:</span>
+                    <span class="length-badge"><span id="length-value"></span></span>
+                </span>
             </div>
-
-            <div class="divider"></div>
-
-            <button id="center-view-btn" class="tool-btn" title="Center View (C)"
-                style="background: #f8fafc; border: 1px solid #cbd5e1; color: #475569;">
-                <i data-lucide="focus"></i>
-            </button>
-
-            <div class="divider"></div>
-
-            <div class="color-palette-container" style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 0.875rem; color: #475569; font-weight: 600; line-height: 24px;">Pipe
-                    Color:</span>
-                <div class="color-palette" style="display: flex; gap: 4px;">
-                    <button class="color-swatch active"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #94a3b8; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#94a3b8" title="Slate Gray"></button>
-                    <button class="color-swatch"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #ef4444; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#ef4444" title="Hot Red"></button>
-                    <button class="color-swatch"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #f59e0b; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#f59e0b" title="Amber Orange"></button>
-                    <button class="color-swatch"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #10b981; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#10b981" title="Emerald Green"></button>
-                    <button class="color-swatch"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #3b82f6; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#3b82f6" title="Vibrant Blue"></button>
-                    <button class="color-swatch"
-                        style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid #cbd5e1; background-color: #171717; cursor: pointer; transition: transform 0.1s;"
-                        data-color="#171717" title="Solid Black"></button>
-                </div>
-            </div>
-            <div id="fitting-panel"
-                style="display: none; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
-                <span style="font-size: 0.875rem; color: #475569; font-weight: 600; line-height: 24px;">Fitting:</span>
-                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                    <button class="fitting-btn" data-type="joint"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Clear</button>
-                    <button class="fitting-btn" data-type="elbow90"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">90°
-                        Elbow</button>
-                    <button class="fitting-btn" data-type="tee"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Tee</button>
-                    <button class="fitting-btn" data-type="cross"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Cross</button>
-                    <button class="fitting-btn" data-type="reducer"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Reducer</button>
-                    <button class="fitting-btn" data-type="valve"
-                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Valve</button>
+            <div id="inspector-panel"
+                style="display: none; margin-top: 12px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
+                <div
+                    style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 8px;">
+                    Change Fitting Type (Select joints first)</div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="fitting-btn" data-type="joint">Standard Joint</button>
+                    <button class="fitting-btn" data-type="elbow90">90° Elbow</button>
+                    <button class="fitting-btn" data-type="tee">T-Junction</button>
+                    <button class="fitting-btn" data-type="cross">Cross Junction</button>
+                    <button class="fitting-btn" data-type="reducer">Reducer</button>
+                    <button class="fitting-btn" data-type="valve">Valve</button>
                 </div>
             </div>
         </div>
+
+        <!-- Right-Click Pipe Size Context Menu -->
+        <div id="pipe-size-menu"
+            style="position: absolute; display: none; background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); z-index: 50;">
+            <div style="padding: 4px 8px; font-weight: bold; border-bottom: 1px solid #e2e8f0; margin-bottom: 4px;">Pipe
+                Size</div>
+            <div class="size-menu-item" data-radius="0.125">1/4 inch</div>
+            <div class="size-menu-item" data-radius="0.25">1/2 inch</div>
+            <div class="size-menu-item" data-radius="0.375">3/4 inch</div>
+            <div class="size-menu-item" data-radius="0.5">1 inch</div>
+            <div class="size-menu-item" data-radius="0.75">1.5 inch</div>
+            <div class="size-menu-item" data-radius="1.0">2 inch</div>
+            <div class="size-menu-item" data-radius="1.25">2.5 inch</div>
+            <div class="size-menu-item" data-radius="1.5">3 inch</div>
+            <div class="size-menu-item" data-radius="1.75">3.5 inch</div>
+            <div class="size-menu-item" data-radius="2.0">4 inch</div>
+            <div class="size-menu-item" data-radius="2.5">5 inch</div>
+        </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <button id="center-view-btn" class="tool-btn" title="Center View (C)"
+        style="background: #f8fafc; border: 1px solid #cbd5e1; color: #475569;">
+        <i data-lucide="focus"></i>
+    </button>
+
+    <div class="divider"></div>
+
+    <div class="color-palette-container" style="display: flex; align-items: center; gap: 8px;">
+        <span style="font-size: 0.875rem; color: #475569; font-weight: 600; line-height: 24px;">Pipe
+            Color:</span>
+        <div class="color-palette" style="display: flex; gap: 4px;">
+            <button class="color-swatch active"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #94a3b8; cursor: pointer; transition: transform 0.1s;"
+                data-color="#94a3b8" title="Slate Gray"></button>
+            <button class="color-swatch"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #ef4444; cursor: pointer; transition: transform 0.1s;"
+                data-color="#ef4444" title="Hot Red"></button>
+            <button class="color-swatch"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #f59e0b; cursor: pointer; transition: transform 0.1s;"
+                data-color="#f59e0b" title="Amber Orange"></button>
+            <button class="color-swatch"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #10b981; cursor: pointer; transition: transform 0.1s;"
+                data-color="#10b981" title="Emerald Green"></button>
+            <button class="color-swatch"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background-color: #3b82f6; cursor: pointer; transition: transform 0.1s;"
+                data-color="#3b82f6" title="Vibrant Blue"></button>
+            <button class="color-swatch"
+                style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid #cbd5e1; background-color: #171717; cursor: pointer; transition: transform 0.1s;"
+                data-color="#171717" title="Solid Black"></button>
+        </div>
+    </div>
+    <div id="fitting-panel"
+        style="display: none; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+        <span style="font-size: 0.875rem; color: #475569; font-weight: 600; line-height: 24px;">Fitting:</span>
+        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+            <button class="fitting-btn" data-type="joint"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Clear</button>
+            <button class="fitting-btn" data-type="elbow90"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">90°
+                Elbow</button>
+            <button class="fitting-btn" data-type="tee"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Tee</button>
+            <button class="fitting-btn" data-type="cross"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Cross</button>
+            <button class="fitting-btn" data-type="reducer"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Reducer</button>
+            <button class="fitting-btn" data-type="valve"
+                style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Valve</button>
+        </div>
+    </div>
+    </div>
     </div>
 
     <script>
@@ -442,8 +490,66 @@
         renderer.setClearColor(0x000000, 0); // Full transparency for the base plane
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(window.devicePixelRatio);
-        // Important: Handle right click natively if needed or prevent context menu
-        renderer.domElement.addEventListener("contextmenu", e => e.preventDefault());
+
+        let contextMenuActive = false;
+        const pipeSizeMenu = document.getElementById('pipe-size-menu');
+
+        renderer.domElement.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            if (appMode === 'select' && selectedElements.length > 0) {
+                contextMenuActive = true;
+                pipeSizeMenu.style.display = 'block';
+                pipeSizeMenu.style.left = e.clientX + 'px';
+                pipeSizeMenu.style.top = e.clientY + 'px';
+            }
+        });
+
+        window.addEventListener("pointerdown", e => {
+            if (contextMenuActive && e.button !== 2 && !pipeSizeMenu.contains(e.target)) {
+                pipeSizeMenu.style.display = 'none';
+                contextMenuActive = false;
+            }
+        });
+
+        document.querySelectorAll('.size-menu-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                const newRadius = parseFloat(e.target.dataset.radius);
+                pipeSizeMenu.style.display = 'none';
+                contextMenuActive = false;
+
+                if (selectedElements.length > 0) {
+                    const processedGroups = new Set();
+                    selectedElements.forEach(sel => {
+                        if (sel.pipeGroup) processedGroups.add(sel.pipeGroup);
+                    });
+
+                    processedGroups.forEach(group => {
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+
+                        group.children.forEach(child => {
+                            if (child.isGroup) {
+                                child.children.forEach(sub => { if (sub.geometry) sub.geometry.dispose(); if (sub.material) sub.material.dispose(); });
+                            }
+                            if (child.geometry) child.geometry.dispose();
+                        });
+                        group.clear();
+
+                        const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, newRadius, metaMap);
+                        while (newGroup.children.length > 0) {
+                            group.add(newGroup.children[0]);
+                        }
+                        group.pipeRadius = newRadius;
+                    });
+                    saveState();
+                    statusText.innerText = `Status: Pipe size updated to ${e.target.innerText}.`;
+                }
+            });
+        });
+
         document.body.appendChild(renderer.domElement);
 
         const controls = new OrbitControls(camera, renderer.domElement);
@@ -671,6 +777,7 @@
             const group = new THREE.Group();
             group.sourcePoints = points.map(p => p.clone());
             group.materialColor = hexColor;
+            group.pipeRadius = radius;
 
             const cylinderGeo = new THREE.CylinderGeometry(radius, radius, 1, 16);
             cylinderGeo.rotateX(Math.PI / 2); // Align carefully pointing towards Z
@@ -1535,12 +1642,13 @@
             const state = drawState.allPipes.map(pipe => {
                 const componentColors = [];
                 pipe.children.forEach(c => {
-                    if (c.userData.color) {
+                    if (c.userData.color || c.userData.fitting) {
                         componentColors.push({
                             type: c.userData.type,
                             index: c.userData.index,
                             startIndex: c.userData.startIndex,
-                            color: c.userData.color
+                            color: c.userData.color,
+                            fitting: c.userData.fitting
                         });
                     }
                 });
@@ -1548,6 +1656,7 @@
                 return {
                     points: pipe.sourcePoints.map(p => p.clone()),
                     color: pipe.materialColor,
+                    radius: pipe.pipeRadius || 0.25,
                     componentColors
                 };
             });
@@ -1573,23 +1682,18 @@
                 // Handle backwards compatibility for legacy loads
                 const pts = Array.isArray(pipeDef) ? pipeDef : pipeDef.points;
                 const color = Array.isArray(pipeDef) ? '#94a3b8' : pipeDef.color;
+                const radius = Array.isArray(pipeDef) ? 0.25 : (pipeDef.radius || 0.25);
 
                 if (pts.length >= 2) {
-                    const newPipe = createStraightPipeMesh(pts, color, 0.25);
-                    // Apply granular component colors if saved
+                    const metaMap = { vertex: {}, edge: {} };
                     if (pipeDef.componentColors) {
                         pipeDef.componentColors.forEach(cc => {
-                            newPipe.children.forEach(child => {
-                                if (child.userData.type === cc.type) {
-                                    if ((cc.type === 'vertex' && child.userData.index === cc.index) ||
-                                        (cc.type === 'edge' && child.userData.startIndex === cc.startIndex)) {
-                                        child.userData.color = cc.color;
-                                        child.material = getPipeMaterial(cc.color);
-                                    }
-                                }
-                            });
+                            if (cc.type === 'vertex') metaMap.vertex[cc.index] = { color: cc.color, fitting: cc.fitting };
+                            if (cc.type === 'edge') metaMap.edge[cc.startIndex] = { color: cc.color };
                         });
                     }
+
+                    const newPipe = createStraightPipeMesh(pts, color, radius, metaMap);
                     scene.add(newPipe);
                     drawState.allPipes.push(newPipe);
                 }
