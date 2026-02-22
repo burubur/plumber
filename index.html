@@ -225,6 +225,9 @@
             <button id="mode-draw" class="tool-btn active" title="Draw Pipe (P)">
                 <i data-lucide="pen-tool"></i>
             </button>
+            <button id="mode-guide" class="tool-btn" title="Add Guide (T)">
+                <i data-lucide="ruler"></i>
+            </button>
             <button id="mode-move" class="tool-btn" title="Move Components (M)">
                 <i data-lucide="move"></i>
             </button>
@@ -323,6 +326,7 @@
         const redoBtn = document.getElementById('redo-btn');
         const modeSelectBtn = document.getElementById('mode-select');
         const modeDrawBtn = document.getElementById('mode-draw');
+        const modeGuideBtn = document.getElementById('mode-guide');
         const modeMoveBtn = document.getElementById('mode-move');
         const centerViewBtn = document.getElementById('center-view-btn');
         const toggleViewBtn = document.getElementById('toggle-view-btn');
@@ -604,6 +608,12 @@
             allPipes: []           // To hold finished pipelines for garbage collection
         };
 
+        const guideState = {
+            activeLines: [],       // Completed permanent infinite lines
+            ghostLine: null,       // Preview guideline matching current axis
+            startPoint: null       // Anchor point when dragging offset
+        };
+
         const selectionBoxEl = document.getElementById('selection-box');
         let isBoxSelecting = false;
         let boxStartPos = { x: 0, y: 0 };
@@ -626,6 +636,33 @@
             });
         }
         const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+        const guideMaterial = new THREE.LineDashedMaterial({
+            color: 0x94a3b8, // slate-500
+            linewidth: 1,
+            scale: 1,
+            dashSize: 0.5,
+            gapSize: 0.5,
+        });
+
+        function buildInfiniteLine(point, axisCode) {
+            const size = 10000;
+            const pts = [];
+            if (axisCode === 'x') {
+                pts.push(new THREE.Vector3(point.x - size, point.y, point.z));
+                pts.push(new THREE.Vector3(point.x + size, point.y, point.z));
+            } else if (axisCode === 'y') {
+                pts.push(new THREE.Vector3(point.x, point.y, point.z - size));
+                pts.push(new THREE.Vector3(point.x, point.y, point.z + size));
+            } else if (axisCode === 'z') {
+                pts.push(new THREE.Vector3(point.x, point.y - size, point.z));
+                pts.push(new THREE.Vector3(point.x, point.y + size, point.z));
+            }
+            const geo = new THREE.BufferGeometry().setFromPoints(pts);
+            const line = new THREE.LineSegments(geo, guideMaterial);
+            line.computeLineDistances();
+            return line;
+        }
 
         // --- Geometry Generation & Disposal ---
         // Replaces CatmullRom curving with perfectly straight right-angle cylinder intersections
@@ -869,6 +906,76 @@
                 return;
             }
 
+            if (appMode === 'guide') {
+                const pt = getIntersectPoint(event);
+                if (!pt) return;
+                lastIntersectPoint = pt.clone();
+
+                let finalPt = pt.clone();
+
+                if (!guideState.startPoint) {
+                    if (guideState.ghostLine) {
+                        scene.remove(guideState.ghostLine);
+                        guideState.ghostLine.geometry.dispose();
+                    }
+                    guideState.ghostLine = buildInfiniteLine(finalPt, activeAxis);
+                    scene.add(guideState.ghostLine);
+                } else {
+                    if (lengthBuffer.length > 0) {
+                        const val = parseFloat(lengthBuffer);
+                        if (!isNaN(val)) {
+                            const dir = new THREE.Vector3().copy(pt).sub(guideState.startPoint);
+                            if (activeAxis === 'x') {
+                                if (Math.abs(dir.y) > Math.abs(dir.z)) {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.y += (Math.sign(dir.y) || 1) * val;
+                                } else {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.z += (Math.sign(dir.z) || 1) * val;
+                                }
+                            } else if (activeAxis === 'y') {
+                                if (Math.abs(dir.y) > Math.abs(dir.x)) {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.y += (Math.sign(dir.y) || 1) * val;
+                                } else {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.x += (Math.sign(dir.x) || 1) * val;
+                                }
+                            } else if (activeAxis === 'z') {
+                                if (Math.abs(dir.z) > Math.abs(dir.x)) {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.z += (Math.sign(dir.z) || 1) * val;
+                                } else {
+                                    finalPt.copy(guideState.startPoint);
+                                    finalPt.x += (Math.sign(dir.x) || 1) * val;
+                                }
+                            }
+                        }
+                    } else {
+                        if (activeAxis === 'x') finalPt.x = guideState.startPoint.x;
+                        if (activeAxis === 'y') finalPt.z = guideState.startPoint.z;
+                        if (activeAxis === 'z') finalPt.y = guideState.startPoint.y;
+                    }
+
+                    if (guideState.ghostLine) {
+                        scene.remove(guideState.ghostLine);
+                        guideState.ghostLine.geometry.dispose();
+                    }
+                    guideState.ghostLine = buildInfiniteLine(finalPt, activeAxis);
+                    scene.add(guideState.ghostLine);
+
+                    // Update UI length
+                    const dist = (activeAxis === 'x') ? Math.hypot(finalPt.y - guideState.startPoint.y, finalPt.z - guideState.startPoint.z)
+                        : (activeAxis === 'y') ? Math.hypot(finalPt.y - guideState.startPoint.y, finalPt.x - guideState.startPoint.x)
+                            : Math.hypot(finalPt.x - guideState.startPoint.x, finalPt.z - guideState.startPoint.z);
+
+                    lengthPanel.style.display = 'block';
+                    lengthValue.innerText = dist.toFixed(2);
+                    lastIntersectPoint = finalPt.clone();
+                }
+                return;
+            }
+
             if (appMode !== 'draw' || drawState.points.length === 0) return;
 
             const intersectPoint = getIntersectPoint(event);
@@ -961,6 +1068,42 @@
                     selectionBoxEl.style.height = '0px';
                     selectionBoxEl.style.display = 'block';
                     statusText.innerText = "Status: Box selecting components...";
+                }
+                return;
+            }
+
+            if (appMode === 'guide') {
+                if (event.button !== 0) {
+                    if (event.button === 2 && guideState.startPoint) {
+                        guideState.startPoint = null;
+                        if (guideState.ghostLine) guideState.ghostLine.visible = false;
+                        lengthBuffer = '';
+                        updateLengthPanel();
+                        statusText.innerText = "Status: Guide generation cancelled.";
+                    }
+                    return;
+                }
+
+                if (lengthBuffer.length > 0) {
+                    statusText.innerText = "Status: Hit enter to confirm guide measurement";
+                    return;
+                }
+
+                const intersectPoint = getIntersectPoint(event);
+                if (!intersectPoint) return;
+
+                if (!guideState.startPoint) {
+                    guideState.startPoint = intersectPoint.clone();
+                    statusText.innerText = "Status: Guide anchored. Pull to measure offset, type distance, or click to place.";
+                } else {
+                    const newGuide = buildInfiniteLine(lastIntersectPoint.clone(), activeAxis);
+                    scene.add(newGuide);
+                    guideState.activeLines.push(newGuide);
+
+                    guideState.startPoint = null;
+                    lengthBuffer = '';
+                    updateLengthPanel();
+                    statusText.innerText = "Status: Guide Placed. Click to start a new guide.";
                 }
                 return;
             }
@@ -1450,6 +1593,7 @@
             modeSelectBtn.classList.add('active');
             modeDrawBtn.classList.remove('active');
             if (modeMoveBtn) modeMoveBtn.classList.remove('active');
+            if (modeGuideBtn) modeGuideBtn.classList.remove('active');
 
             if (drawState.points.length > 0) {
                 finalizeCurrentPipe();
@@ -1466,6 +1610,7 @@
             modeDrawBtn.classList.add('active');
             modeSelectBtn.classList.remove('active');
             if (modeMoveBtn) modeMoveBtn.classList.remove('active');
+            if (modeGuideBtn) modeGuideBtn.classList.remove('active');
 
             if (selectedElements.length > 0 && window.lastSelectionHitPoint) {
                 let startPt = window.lastSelectionHitPoint.clone();
@@ -1496,12 +1641,31 @@
             if (modeMoveBtn) modeMoveBtn.classList.add('active');
             modeSelectBtn.classList.remove('active');
             modeDrawBtn.classList.remove('active');
+            if (modeGuideBtn) modeGuideBtn.classList.remove('active');
             statusText.innerText = "Status: Move Mode active. Press X/Y/Z to filter lock, then Mouse Drag.";
+        }
+
+        function setGuideMode() {
+            if (appMode === 'guide') return;
+            appMode = 'guide';
+            if (modeGuideBtn) modeGuideBtn.classList.add('active');
+            modeDrawBtn.classList.remove('active');
+            modeSelectBtn.classList.remove('active');
+            if (modeMoveBtn) modeMoveBtn.classList.remove('active');
+            selectedElements = [];
+
+            guideState.startPoint = null;
+            if (activeAxis === 'f') { activeAxis = 'x'; updateAxisUI(); }
+            statusText.innerText = `Status: Guide Mode. Line runs along ${activeAxis.toUpperCase()}-Axis. Click to set anchor for offset measurement.`;
+            if (drawState.ghostPipe) drawState.ghostPipe.visible = false;
+            lengthBuffer = '';
+            updateLengthPanel();
         }
 
         modeSelectBtn.addEventListener('click', setSelectMode);
         modeDrawBtn.addEventListener('click', setDrawMode);
         if (modeMoveBtn) modeMoveBtn.addEventListener('click', setMoveMode);
+        if (modeGuideBtn) modeGuideBtn.addEventListener('click', setGuideMode);
 
         function centerView() {
             if (drawState.allPipes.length > 0) {
@@ -1633,7 +1797,7 @@
                 }
             }
             // Numeric Input for Length
-            else if (appMode === 'draw' && drawState.points.length > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+            else if ((appMode === 'draw' && drawState.points.length > 0 || appMode === 'guide' && guideState.startPoint) && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
                 (e.key === '-' || e.key === '.' || e.key === 'Backspace' || e.key === 'Enter' || (e.key >= '0' && e.key <= '9'))) {
 
                 if (e.key === 'Backspace') {
@@ -1646,6 +1810,15 @@
                         updateLengthUI();
 
                         if (!isNaN(val)) {
+                            if (appMode === 'guide') {
+                                const newGuide = buildInfiniteLine(lastIntersectPoint.clone(), activeAxis);
+                                scene.add(newGuide);
+                                guideState.activeLines.push(newGuide);
+                                guideState.startPoint = null;
+                                statusText.innerText = `Status: Guide anchored at offset ${val}. Click to start new guide.`;
+                                return;
+                            }
+
                             const lastPt = drawState.points[drawState.points.length - 1];
                             let dir = new THREE.Vector3();
                             if (lastIntersectPoint) {
@@ -1716,34 +1889,41 @@
                 } else if (e.key === 'p' || e.key === 'P') {
                     e.preventDefault();
                     setDrawMode();
+                } else if (e.key === 't' || e.key === 'T') {
+                    e.preventDefault();
+                    if (typeof setGuideMode === 'function') setGuideMode();
                 } else if (e.key === 'm' || e.key === 'M') {
                     setMoveMode();
                 } else if (e.key === 'w' || e.key === 'W') {
                     toggleViewBtn.click();
                 } else if (e.key === 'x' || e.key === 'X') {
-                    if (appMode !== 'move') setDrawMode();
+                    if (appMode !== 'move' && appMode !== 'guide') setDrawMode();
                     activeAxis = 'x';
                     updateAxisUI();
-                    if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [X-Axis] lock.`;
+                    if (appMode === 'draw' && drawState.points.length > 0) statusText.innerText = `Status: Switched to [X-Axis] lock.`;
                     else if (appMode === 'move') statusText.innerText = `Status: Move locked to [X-Axis].`;
+                    else if (appMode === 'guide') statusText.innerText = `Status: Guide runs along [X-Axis].`;
                 } else if (e.key === 'y' || e.key === 'Y') {
-                    if (appMode !== 'move') setDrawMode();
+                    if (appMode !== 'move' && appMode !== 'guide') setDrawMode();
                     activeAxis = 'y';
                     updateAxisUI();
-                    if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Y-Axis / Depth] lock.`;
+                    if (appMode === 'draw' && drawState.points.length > 0) statusText.innerText = `Status: Switched to [Y-Axis / Depth] lock.`;
                     else if (appMode === 'move') statusText.innerText = `Status: Move locked to [Y-Axis / Depth].`;
+                    else if (appMode === 'guide') statusText.innerText = `Status: Guide runs along [Y-Axis].`;
                 } else if (e.key === 'z' || e.key === 'Z') {
-                    if (appMode !== 'move') setDrawMode();
+                    if (appMode !== 'move' && appMode !== 'guide') setDrawMode();
                     activeAxis = 'z';
                     updateAxisUI();
-                    if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Z-Axis / Vertical] lock.`;
+                    if (appMode === 'draw' && drawState.points.length > 0) statusText.innerText = `Status: Switched to [Z-Axis / Vertical] lock.`;
                     else if (appMode === 'move') statusText.innerText = `Status: Move locked to [Z-Axis / Vertical].`;
+                    else if (appMode === 'guide') statusText.innerText = `Status: Guide runs along [Z-Axis].`;
                 } else if (e.key === 'f' || e.key === 'F') {
-                    if (appMode !== 'move') setDrawMode();
+                    if (appMode !== 'move' && appMode !== 'guide') setDrawMode();
                     activeAxis = 'f';
                     updateAxisUI();
-                    if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Free / Diagonal] routing.`;
+                    if (appMode === 'draw' && drawState.points.length > 0) statusText.innerText = `Status: Switched to [Free / Diagonal] routing.`;
                     else if (appMode === 'move') statusText.innerText = `Status: Move [Free / Diagonal] routing.`;
+                    else if (appMode === 'guide') { activeAxis = 'x'; updateAxisUI(); statusText.innerText = `Status: Free unsupported for Guides. Defaulted to X.`; }
                 } else if (e.key === 'c' || e.key === 'C') {
                     centerView();
                 } else if (e.key === 'Escape') {
