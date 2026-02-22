@@ -1536,12 +1536,16 @@
                             const lastPt = drawState.points[drawState.points.length - 1];
                             let dir = lastIntersectPoint.clone().sub(lastPt);
 
-                            // If cursor exactly on lastPt, infer dir from active axis
-                            if (dir.lengthSq() < 0.001) {
-                                if (activeAxis === 'x') dir.set(1, 0, 0);
-                                else if (activeAxis === 'y') dir.set(0, 0, 1); // Threejs Z
-                                else if (activeAxis === 'z') dir.set(0, 1, 0); // Threejs Y
-                                else return; // Can't infer free dir
+                            // Force vector rigidly onto explicitly locked axis
+                            if (activeAxis === 'x') {
+                                dir.set(Math.sign(dir.x) || 1, 0, 0);
+                            } else if (activeAxis === 'y') { // Threejs Z
+                                dir.set(0, 0, Math.sign(dir.z) || 1);
+                            } else if (activeAxis === 'z') { // Threejs Y
+                                dir.set(0, Math.sign(dir.y) || 1, 0);
+                            } else {
+                                // If free mode, fallback to any valid mouse drift
+                                if (dir.lengthSq() < 0.001) return; // Can't infer free dir
                             }
                             dir.normalize();
 
