@@ -1801,11 +1801,26 @@
                     else if (c.material) {
                         c.material.opacity = 1.0;
                         if (isEditMode) {
-                            if (c.userData.type === 'vertex') c.scale.set(0.3, 0.3, 0.3);
-                            if (c.userData.type === 'edge') c.scale.set(0.05, 0.05, c.scale.z);
+                            const dist = camera.position.distanceTo(c.getWorldPosition(new THREE.Vector3()));
+                            if (c.userData.type === 'vertex') {
+                                const s = dist * 0.012; // Constant screen size dot
+                                c.scale.set(s, s, s);
+                                c.material.color.set('#3b82f6'); // Explicitly bright dot
+                            }
+                            if (c.userData.type === 'edge') {
+                                const s = dist * 0.003; // Constant thin wireframe line
+                                c.scale.set(s, s, c.scale.z);
+                                c.material.color.set(c.userData.color || '#94a3b8');
+                            }
                         } else {
-                            if (c.userData.type === 'vertex') c.scale.set(1, 1, 1);
-                            if (c.userData.type === 'edge') c.scale.set(1, 1, c.scale.z);
+                            if (c.userData.type === 'vertex') {
+                                c.scale.set(1, 1, 1);
+                                c.material.color.set(c.userData.color || '#94a3b8');
+                            }
+                            if (c.userData.type === 'edge') {
+                                c.scale.set(1, 1, c.scale.z);
+                                c.material.color.set(c.userData.color || '#94a3b8');
+                            }
                         }
                     }
                 });
