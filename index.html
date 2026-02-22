@@ -235,6 +235,10 @@
             <button id="redo-btn" class="tool-btn" title="Redo (Ctrl+Y)">
                 <i data-lucide="redo-2"></i>
             </button>
+            <div class="divider"></div>
+            <button id="toggle-view-btn" class="tool-btn" title="Toggle View Mode (W)">
+                <i data-lucide="layers"></i>
+            </button>
         </div>
 
         <!-- Floating Properties Panel -->
@@ -321,6 +325,7 @@
         const modeDrawBtn = document.getElementById('mode-draw');
         const modeMoveBtn = document.getElementById('mode-move');
         const centerViewBtn = document.getElementById('center-view-btn');
+        const toggleViewBtn = document.getElementById('toggle-view-btn');
 
         const axisBadges = {
             'x': document.getElementById('axis-x'),
@@ -330,6 +335,7 @@
         };
 
         let appMode = 'draw';
+        let globalViewMode = 'pipe'; // 'pipe' | 'wireframe'
 
         const lengthPanel = document.getElementById('length-panel');
         const lengthValue = document.getElementById('length-value');
@@ -1520,6 +1526,12 @@
 
         centerViewBtn.addEventListener('click', centerView);
 
+        toggleViewBtn.addEventListener('click', () => {
+            globalViewMode = (globalViewMode === 'pipe') ? 'wireframe' : 'pipe';
+            toggleViewBtn.classList.toggle('active', globalViewMode === 'wireframe');
+            statusText.innerText = `Status: View Mode set to ${globalViewMode === 'wireframe' ? 'Wireframe (Edit Mode)' : 'Solid Pipes'}.`;
+        });
+
         updateUndoRedoUI(); // initial UI setup
 
         // Attempt to restore on load
@@ -1705,6 +1717,8 @@
                     setDrawMode();
                 } else if (e.key === 'm' || e.key === 'M') {
                     setMoveMode();
+                } else if (e.key === 'w' || e.key === 'W') {
+                    toggleViewBtn.click();
                 } else if (e.key === 'x' || e.key === 'X') {
                     if (appMode !== 'move') setDrawMode();
                     activeAxis = 'x';
@@ -1769,7 +1783,7 @@
 
             pipesToAnimate.forEach(group => {
                 let isEditMode = false;
-                if (group === drawState.activePipe) {
+                if (group === drawState.activePipe || globalViewMode === 'wireframe') {
                     isEditMode = true;
                 } else {
                     let totalSelectable = group.children.filter(c => c.userData && c.userData.type).length;
