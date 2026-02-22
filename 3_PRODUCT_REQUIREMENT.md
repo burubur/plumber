@@ -18,9 +18,11 @@ This PRD outlines the requirements for the **30-Minute Prototype** of Plumber. T
 - Saving, exporting, or Bill of Materials (BOM) generation.
 - Clash detection.
 
-## 3. Component Organization
-To fully support granular editing and interaction natively within the 3D environment, the pipeline architecture relies on a hierarchy of **Components** rather than monolithic solid meshes.
-- **Vertex (Joint):** The most granular unit, representing an exact 3D coordinate where a system starts, ends, or bends. Visually represented as a Sphere. Moving a vertex dynamically recalculates any edges attached to it.
+## 3. Design Philosophy & Component Organization
+If a user is trying to design a plumbing network directly using raw, thick 3D pipe shapes, it is inherently difficult to operate the editing efficiently; adding new segments or selecting a joint hidden inside complex, intersecting geometry is tricky to do. 
+
+Therefore, the best approach is constructing and managing the network structurally by using **lines and dots** (segments and joints) as the foundation. To fully support granular editing and interaction natively within the 3D environment, the pipeline architecture relies on a hierarchy of **Components** rather than monolithic solid meshes.
+- **Vertex (Joint - The Dot):** The most granular unit, representing an exact 3D coordinate where a system starts, ends, or bends. Visually represented as a Sphere. Moving a vertex dynamically recalculates any edges attached to it.
 - **Edge (Segment):** The second tier in the hierarchy, representing the straight structural element connecting exactly two vertices. Visually represented as a Cylinder. Moving an edge dynamically translates both of its connected vertices simultaneously.
 - **Component:** The third tier, which represents a complete, cohesive individual entity built from vertices and edges, such as a single contiguous pipeline or a dedicated electrical line run.
 - **Component Group:** The fourth and highest level container, representing an arbitrarily grouped set. This can hold a mixture of components, a set of disparate edges, or a set of vertices.
@@ -150,4 +152,4 @@ VBO MEP demonstrates significant demand for simple, edge-to-pipe generation. How
 
 **Plumber's core differentiators:**
 1. **Instant Web Access:** Delivering friction-free routing natively in the browser—accessible anywhere, requiring zero installation.
-2. **Direct Pipe Routing (No Edge Conversion):** Unlike VBO MEP, where users must first sketch bare lines and then convert them, Plumber skips this step entirely. Users directly draw complete 3D pipes in real-time. By default, the application inherently assumes and actively routes a standard plumbing pipe (e.g., **1/2 Inch dimension, Rucika Brand**) instantly upon clicking, allowing for immediate visual feedback and true WYSIWYG (What You See Is What You Get) plumbing design.
+2. **Line and Dot Foundation powering WYSIWYG Output:** While Plumber skips the manual 2-step process of other tools, it deliberately structures the internal network using mathematical segments and joints (lines and dots). Relying purely on raw pipe shapes makes selecting joints or adding new segments too tricky to operate. Instead, Plumber actively routes a standard plumbing pipe instantly on top of this line-and-dot structure, allowing for immediate visual feedback and WYSIWYG plumbing design while maintaining precise, effortless editing.

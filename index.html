@@ -284,6 +284,25 @@
                         data-color="#171717" title="Solid Black"></button>
                 </div>
             </div>
+            <div id="fitting-panel"
+                style="display: none; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+                <span style="font-size: 0.875rem; color: #475569; font-weight: 600; line-height: 24px;">Fitting:</span>
+                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                    <button class="fitting-btn" data-type="joint"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Clear</button>
+                    <button class="fitting-btn" data-type="elbow90"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">90°
+                        Elbow</button>
+                    <button class="fitting-btn" data-type="tee"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Tee</button>
+                    <button class="fitting-btn" data-type="cross"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Cross</button>
+                    <button class="fitting-btn" data-type="reducer"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Reducer</button>
+                    <button class="fitting-btn" data-type="valve"
+                        style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; cursor: pointer; color: #475569;">Valve</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -342,6 +361,37 @@
                         });
                     });
                     saveState(); // Persist changes
+                }
+            });
+        });
+
+        document.querySelectorAll('.fitting-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const fittingType = e.target.dataset.type === 'joint' ? null : e.target.dataset.type;
+                if (appMode === 'select' && selectedElements.length > 0) {
+                    const processedGroups = new Set();
+                    selectedElements.forEach(sel => {
+                        if (sel.type === 'vertex') {
+                            const child = sel.pipeGroup.children.find(c => c.userData.type === 'vertex' && c.userData.index === sel.index);
+                            if (child) child.userData.fitting = fittingType;
+                            processedGroups.add(sel.pipeGroup);
+                        }
+                    });
+
+                    processedGroups.forEach(group => {
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+                        group.children.forEach(child => { if (child.geometry) child.geometry.dispose(); });
+                        group.clear();
+                        const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, 0.25, metaMap);
+                        while (newGroup.children.length > 0) {
+                            group.add(newGroup.children[0]);
+                        }
+                    });
+                    saveState();
                 }
             });
         });
@@ -573,36 +623,80 @@
 
         // --- Geometry Generation & Disposal ---
         // Replaces CatmullRom curving with perfectly straight right-angle cylinder intersections
-        function createStraightPipeMesh(points, hexColor = currentPipeColor, radius = 0.25) {
+        function createStraightPipeMesh(points, hexColor = currentPipeColor, radius = 0.25, metaMap = { vertex: {}, edge: {} }) {
             const group = new THREE.Group();
             group.sourcePoints = points.map(p => p.clone());
             group.materialColor = hexColor;
 
-            const material = getPipeMaterial(hexColor);
-
-            // Joint Geometry
-            const sphereGeo = new THREE.SphereGeometry(radius, 16, 16);
-            // Path Segment Geometry
             const cylinderGeo = new THREE.CylinderGeometry(radius, radius, 1, 16);
             cylinderGeo.rotateX(Math.PI / 2); // Align carefully pointing towards Z
 
             for (let i = 0; i < points.length; i++) {
-                const joint = new THREE.Mesh(sphereGeo, material);
-                joint.position.copy(points[i]);
-                joint.userData = { type: 'vertex', index: i };
-                group.add(joint);
+                const vColor = metaMap.vertex[i]?.color || hexColor;
+                const vFitting = metaMap.vertex[i]?.fitting || 'joint';
+                const mat = getPipeMaterial(vColor);
+
+                let jointGeo;
+                let mesh;
+
+                if (vFitting === 'valve') {
+                    mesh = new THREE.Group();
+                    const body = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.5, 16, 16), mat);
+                    const wheelMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+                    const wheel = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.8, radius * 0.3, 8, 16), wheelMat);
+                    wheel.position.y = radius * 1.5;
+                    wheel.rotation.x = Math.PI / 2;
+                    mesh.add(body);
+                    mesh.add(wheel);
+                } else if (vFitting === 'reducer') {
+                    jointGeo = new THREE.ConeGeometry(radius * 1.5, radius * 3, 16);
+                    mesh = new THREE.Mesh(jointGeo, mat);
+                    if (i < points.length - 1 && points[i + 1]) {
+                        mesh.lookAt(points[i + 1]);
+                    } else if (i > 0 && points[i - 1]) {
+                        mesh.lookAt(points[i - 1]);
+                        mesh.rotateX(Math.PI);
+                    }
+                } else if (vFitting === 'elbow90') {
+                    jointGeo = new THREE.BoxGeometry(radius * 2.2, radius * 2.2, radius * 2.2);
+                    mesh = new THREE.Mesh(jointGeo, mat);
+                } else if (vFitting === 'tee') {
+                    mesh = new THREE.Group();
+                    const cyl = new THREE.CylinderGeometry(radius * 1.2, radius * 1.2, radius * 3, 16);
+                    const m1 = new THREE.Mesh(cyl, mat);
+                    const m2 = new THREE.Mesh(cyl, mat);
+                    m2.rotation.x = Math.PI / 2;
+                    mesh.add(m1);
+                    mesh.add(m2);
+                } else if (vFitting === 'cross') {
+                    mesh = new THREE.Group();
+                    const cyl = new THREE.CylinderGeometry(radius * 1.2, radius * 1.2, radius * 3, 16);
+                    const m1 = new THREE.Mesh(cyl, mat);
+                    const m2 = new THREE.Mesh(cyl, mat);
+                    m2.rotation.x = Math.PI / 2;
+                    const m3 = new THREE.Mesh(cyl, mat);
+                    m3.rotation.z = Math.PI / 2;
+                    mesh.add(m1);
+                    mesh.add(m2);
+                    mesh.add(m3);
+                } else {
+                    jointGeo = new THREE.SphereGeometry(radius, 16, 16);
+                    mesh = new THREE.Mesh(jointGeo, mat);
+                }
+
+                mesh.position.copy(points[i]);
+                mesh.userData = { type: 'vertex', index: i, color: vColor, fitting: vFitting };
+                group.add(mesh);
 
                 if (i < points.length - 1) {
-                    const p1 = points[i];
-                    const p2 = points[i + 1];
-                    const distance = p1.distanceTo(p2);
+                    const distance = points[i].distanceTo(points[i + 1]);
                     if (distance === 0) continue;
-
-                    const segment = new THREE.Mesh(cylinderGeo, material);
-                    segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1 };
+                    const eColor = metaMap.edge[i]?.color || hexColor;
+                    const segment = new THREE.Mesh(cylinderGeo, getPipeMaterial(eColor));
+                    segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor };
                     segment.scale.set(1, 1, distance);
-                    segment.position.copy(p1).lerp(p2, 0.5);
-                    segment.lookAt(p2);
+                    segment.position.copy(points[i]).lerp(points[i + 1], 0.5);
+                    segment.lookAt(points[i + 1]);
                     group.add(segment);
                 }
             }
@@ -748,41 +842,18 @@
                         const baseColor = sel.pipeGroup.materialColor;
 
                         // Extract and stash custom colors before destroying visually
-                        const colorMap = { vertex: {}, edge: {} };
+                        const metaMap = { vertex: {}, edge: {} };
                         sel.pipeGroup.children.forEach(c => {
-                            if (c.userData.color) {
-                                if (c.userData.type === 'vertex') colorMap.vertex[c.userData.index] = c.userData.color;
-                                if (c.userData.type === 'edge') colorMap.edge[c.userData.startIndex] = c.userData.color;
-                            }
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
                         });
 
                         sel.pipeGroup.children.forEach(child => { if (child.geometry) child.geometry.dispose(); });
                         sel.pipeGroup.clear();
 
-                        const sphereGeo = new THREE.SphereGeometry(0.25, 16, 16);
-                        const cylinderGeo = new THREE.CylinderGeometry(0.25, 0.25, 1, 16);
-                        cylinderGeo.rotateX(Math.PI / 2);
-
-                        for (let i = 0; i < pts.length; i++) {
-                            const vColor = colorMap.vertex[i] || baseColor;
-                            const joint = new THREE.Mesh(sphereGeo, getPipeMaterial(vColor));
-                            joint.position.copy(pts[i]);
-                            joint.userData = { type: 'vertex', index: i };
-                            if (colorMap.vertex[i]) joint.userData.color = colorMap.vertex[i];
-                            sel.pipeGroup.add(joint);
-
-                            if (i < pts.length - 1) {
-                                const distance = pts[i].distanceTo(pts[i + 1]);
-                                if (distance === 0) continue;
-                                const eColor = colorMap.edge[i] || baseColor;
-                                const segment = new THREE.Mesh(cylinderGeo, getPipeMaterial(eColor));
-                                segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1 };
-                                if (colorMap.edge[i]) segment.userData.color = colorMap.edge[i];
-                                segment.scale.set(1, 1, distance);
-                                segment.position.copy(pts[i]).lerp(pts[i + 1], 0.5);
-                                segment.lookAt(pts[i + 1]);
-                                sel.pipeGroup.add(segment);
-                            }
+                        const newGroup = createStraightPipeMesh(pts, baseColor, 0.25, metaMap);
+                        while (newGroup.children.length > 0) {
+                            sel.pipeGroup.add(newGroup.children[0]);
                         }
                         processedGroups.add(sel.pipeGroup);
                     }
@@ -1087,8 +1158,8 @@
                     const hitObj = intersects[0].object;
                     const group = hitObj.parent;
 
-                    if (event.detail === 1 || event.detail === 3) {
-                        // Select entire physical network connected to this object
+                    if (event.detail === 3) {
+                        // Triple click: Select entire physical network connected to this object
                         const connected = new Set([group]);
                         const queue = [group];
 
@@ -1115,7 +1186,7 @@
                         }
                         const targetGroups = Array.from(connected);
 
-                        if (!event.shiftKey && event.detail !== 3) selectedElements = [];
+                        if (!event.shiftKey) selectedElements = [];
 
                         targetGroups.forEach(g => {
                             g.children.forEach(child => {
@@ -1134,24 +1205,51 @@
                             });
                         });
 
-                        statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move, or P to draw from Hit Point.`;
+                        statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move.`;
+
+                    } else if (event.detail === 1) {
+                        // Single click: Select immediate standalone component only
+                        if (!event.shiftKey) selectedElements = [];
+
+                        // If the hitObj has its own parent 'Group' as a fitting, we want the root pipeGroup
+                        const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent.parent : group;
+
+                        targetGroup.children.forEach(child => {
+                            if (child.userData) {
+                                const existIdx = selectedElements.findIndex(s => s.type === child.userData.type && s.pipeGroup === targetGroup && (s.type === 'vertex' ? s.index === child.userData.index : s.startIndex === child.userData.startIndex));
+                                if (existIdx === -1) {
+                                    selectedElements.push({
+                                        pipeGroup: targetGroup,
+                                        type: child.userData.type,
+                                        index: child.userData.index,
+                                        startIndex: child.userData.startIndex,
+                                        endIndex: child.userData.endIndex
+                                    });
+                                }
+                            }
+                        });
+
+                        statusText.innerText = `Status: Single Component Selected. Press M to Move.`;
 
                     } else if (event.detail === 2) {
                         // Double click: Focus and select single specific segment/joint
                         if (!event.shiftKey) selectedElements = [];
 
+                        const targetHitObj = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent : hitObj;
+                        const targetGroup = targetHitObj.parent;
+
                         const newSel = {
-                            pipeGroup: group,
-                            type: hitObj.userData.type,
-                            index: hitObj.userData.index,
-                            startIndex: hitObj.userData.startIndex,
-                            endIndex: hitObj.userData.endIndex
+                            pipeGroup: targetGroup,
+                            type: targetHitObj.userData.type,
+                            index: targetHitObj.userData.index,
+                            startIndex: targetHitObj.userData.startIndex,
+                            endIndex: targetHitObj.userData.endIndex
                         };
 
                         const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
                         if (existIdx === -1) selectedElements.push(newSel);
 
-                        statusText.innerText = `Status: Focused on ${hitObj.userData.type}. Press P to draw from here.`;
+                        statusText.innerText = `Status: Focused on ${targetHitObj.userData.type}. Press P to draw from here.`;
                     }
                     window.lastSelectionHitPoint = intersects[0].point.clone();
                 } else if (!event.shiftKey) {
@@ -1294,8 +1392,33 @@
 
         function performUndo() {
             if (drawState.points.length > 0) {
-                abortCurrentDraw();
-                statusText.innerText = "Status: Drawing aborted. Click grid to start a new Node.";
+                drawState.points.pop();
+                lengthBuffer = '';
+
+                if (drawState.points.length > 1) {
+                    if (drawState.activePipe) {
+                        scene.remove(drawState.activePipe);
+                        disposePipeMesh(drawState.activePipe);
+                    }
+                    drawState.activePipe = createStraightPipeMesh(drawState.points, currentPipeColor, 0.25);
+                    scene.add(drawState.activePipe);
+                    statusText.innerText = "Status: Last segment undone. Continue drawing or right-click to finish.";
+                } else if (drawState.points.length === 1) {
+                    if (drawState.activePipe) {
+                        scene.remove(drawState.activePipe);
+                        disposePipeMesh(drawState.activePipe);
+                        drawState.activePipe = null;
+                    }
+                    if (!drawState.tempMarker) {
+                        drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), markerMaterial);
+                        scene.add(drawState.tempMarker);
+                    }
+                    drawState.tempMarker.position.copy(drawState.points[0]);
+                    statusText.innerText = "Status: Last segment undone. Only start node remains.";
+                } else {
+                    abortCurrentDraw();
+                    statusText.innerText = "Status: Start node undone. Click grid to start again.";
+                }
                 return;
             }
             if (actionHistory.length > 1) {
@@ -1442,47 +1565,45 @@
                     groupsToProcess.forEach((rules, group) => {
                         const pts = group.sourcePoints;
                         const baseColor = group.materialColor;
-                        const colorMap = { vertex: {}, edge: {} };
+                        const metaMap = { vertex: {}, edge: {} };
 
                         group.children.forEach(c => {
-                            if (c.userData.color) {
-                                if (c.userData.type === 'vertex') colorMap.vertex[c.userData.index] = c.userData.color;
-                                if (c.userData.type === 'edge') colorMap.edge[c.userData.startIndex] = c.userData.color;
-                            }
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
                         });
 
                         let newPipes = [];
                         let currentPts = [];
-                        let currentColMap = { vertex: {}, edge: {} };
+                        let currentMetaMap = { vertex: {}, edge: {} };
 
                         // Cleave pipeline algorithm based on raw index exclusions
                         for (let i = 0; i < pts.length; i++) {
                             if (rules.removedV.has(i)) {
                                 if (currentPts.length > 0) {
-                                    newPipes.push({ points: currentPts, colorMap: currentColMap });
+                                    newPipes.push({ points: currentPts, metaMap: currentMetaMap });
                                     currentPts = [];
-                                    currentColMap = { vertex: {}, edge: {} };
+                                    currentMetaMap = { vertex: {}, edge: {} };
                                 }
                                 continue;
                             }
 
                             let newIdx = currentPts.length;
                             currentPts.push(pts[i]);
-                            if (colorMap.vertex[i]) currentColMap.vertex[newIdx] = colorMap.vertex[i];
+                            if (metaMap.vertex[i]) currentMetaMap.vertex[newIdx] = metaMap.vertex[i];
 
                             if (i < pts.length - 1) {
                                 // Edge is severed if explicitly selected OR the upcoming vertex is being stripped
                                 if (rules.removedE.has(i) || rules.removedV.has(i + 1)) {
-                                    newPipes.push({ points: currentPts, colorMap: currentColMap });
+                                    newPipes.push({ points: currentPts, metaMap: currentMetaMap });
                                     currentPts = [];
-                                    currentColMap = { vertex: {}, edge: {} };
+                                    currentMetaMap = { vertex: {}, edge: {} };
                                 } else {
-                                    if (colorMap.edge[i]) currentColMap.edge[newIdx] = colorMap.edge[i];
+                                    if (metaMap.edge[i]) currentMetaMap.edge[newIdx] = metaMap.edge[i];
                                 }
                             }
                         }
                         if (currentPts.length > 0) {
-                            newPipes.push({ points: currentPts, colorMap: currentColMap });
+                            newPipes.push({ points: currentPts, metaMap: currentMetaMap });
                         }
 
                         // Remove monolithic original group
@@ -1494,17 +1615,7 @@
                         // Scaffold structurally independent surviving groups immediately protecting granular colors
                         newPipes.forEach(pDef => {
                             if (pDef.points.length > 0) {
-                                const newMesh = createStraightPipeMesh(pDef.points, baseColor, 0.25);
-                                newMesh.children.forEach(child => {
-                                    if (child.userData.type === 'vertex' && pDef.colorMap.vertex[child.userData.index]) {
-                                        child.userData.color = pDef.colorMap.vertex[child.userData.index];
-                                        child.material = getPipeMaterial(child.userData.color);
-                                    }
-                                    if (child.userData.type === 'edge' && pDef.colorMap.edge[child.userData.startIndex]) {
-                                        child.userData.color = pDef.colorMap.edge[child.userData.startIndex];
-                                        child.material = getPipeMaterial(child.userData.color);
-                                    }
-                                });
+                                const newMesh = createStraightPipeMesh(pDef.points, baseColor, 0.25, pDef.metaMap);
                                 scene.add(newMesh);
                                 drawState.allPipes.push(newMesh);
                             }
@@ -1661,7 +1772,29 @@
             gridHelper.position.x = Math.round(camera.position.x);
             gridHelper.position.z = Math.round(camera.position.z);
 
-            drawState.allPipes.forEach(group => group.children.forEach(c => { if (c.material) c.material.opacity = 1.0; }));
+            drawState.allPipes.forEach(group => {
+                let totalSelectable = group.children.filter(c => c.userData && c.userData.type).length;
+                let selectedChildren = selectedElements.filter(s => s.pipeGroup === group).length;
+                let isEditMode = selectedChildren > 0 && selectedChildren < totalSelectable;
+
+                group.children.forEach(c => {
+                    if (c.isGroup) {
+                        c.children.forEach(sub => { if (sub.material) sub.material.opacity = 1.0; });
+                        if (isEditMode) c.scale.set(0.6, 0.6, 0.6); // Scale down fittings in edit mode to avoid covering joints
+                        else c.scale.set(1, 1, 1);
+                    }
+                    else if (c.material) {
+                        c.material.opacity = 1.0;
+                        if (isEditMode) {
+                            if (c.userData.type === 'vertex') c.scale.set(0.3, 0.3, 0.3);
+                            if (c.userData.type === 'edge') c.scale.set(0.05, 0.05, c.scale.z);
+                        } else {
+                            if (c.userData.type === 'vertex') c.scale.set(1, 1, 1);
+                            if (c.userData.type === 'edge') c.scale.set(1, 1, c.scale.z);
+                        }
+                    }
+                });
+            });
 
             if (selectedElements.length > 0) {
                 const time = Date.now() * 0.005;
@@ -1670,7 +1803,8 @@
                 selectedElements.forEach(sel => {
                     sel.pipeGroup.children.forEach(child => {
                         if (sel.type === 'vertex' && child.userData.type === 'vertex' && child.userData.index === sel.index) {
-                            if (child.material) child.material.opacity = pulse;
+                            if (child.isGroup) child.children.forEach(sub => { if (sub.material) sub.material.opacity = pulse; });
+                            else if (child.material) child.material.opacity = pulse;
                         }
                         if (sel.type === 'edge' && child.userData.type === 'edge' && child.userData.startIndex === sel.startIndex) {
                             if (child.material) child.material.opacity = pulse;
@@ -1678,6 +1812,9 @@
                     });
                 });
             }
+
+            const hasVertex = appMode === 'select' && selectedElements.some(el => el.type === 'vertex');
+            document.getElementById('fitting-panel').style.display = hasVertex ? 'flex' : 'none';
 
             renderer.render(scene, camera);
         }
