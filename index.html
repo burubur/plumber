@@ -876,14 +876,14 @@
             }
 
             if (!drawState.ghostPipe) {
-                const ghostGeo = new THREE.TubeGeometry(new THREE.LineCurve3(drawState.points[drawState.points.length - 1], intersectPoint), 4, 0.25, 8, false);
+                const ghostGeo = new THREE.TubeGeometry(new THREE.LineCurve3(drawState.points[drawState.points.length - 1], intersectPoint), 4, 0.0125, 8, false);
                 const ghostMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.6 });
                 drawState.ghostPipe = new THREE.Mesh(ghostGeo, ghostMat);
                 scene.add(drawState.ghostPipe);
             } else {
                 drawState.ghostPipe.visible = true;
                 drawState.ghostPipe.geometry.dispose();
-                drawState.ghostPipe.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(drawState.points[drawState.points.length - 1], intersectPoint), 4, 0.25, 8, false);
+                drawState.ghostPipe.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(drawState.points[drawState.points.length - 1], intersectPoint), 4, 0.0125, 8, false);
             }
         });
 
@@ -1021,7 +1021,7 @@
                 }
 
                 if (!snappedToOld) {
-                    drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), markerMaterial);
+                    drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), markerMaterial);
                     drawState.tempMarker.position.copy(intersectPoint);
                     scene.add(drawState.tempMarker);
                     drawState.points.push(intersectPoint.clone());
@@ -1410,7 +1410,7 @@
                         drawState.activePipe = null;
                     }
                     if (!drawState.tempMarker) {
-                        drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), markerMaterial);
+                        drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), markerMaterial);
                         scene.add(drawState.tempMarker);
                     }
                     drawState.tempMarker.position.copy(drawState.points[0]);
@@ -1472,7 +1472,7 @@
                 let startPt = window.lastSelectionHitPoint.clone();
                 selectedElements = []; // Clear selection visual override
                 abortCurrentDraw();
-                drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), markerMaterial);
+                drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), markerMaterial);
                 drawState.tempMarker.position.copy(startPt);
                 scene.add(drawState.tempMarker);
                 drawState.points.push(startPt);
@@ -1772,10 +1772,18 @@
             gridHelper.position.x = Math.round(camera.position.x);
             gridHelper.position.z = Math.round(camera.position.z);
 
-            drawState.allPipes.forEach(group => {
-                let totalSelectable = group.children.filter(c => c.userData && c.userData.type).length;
-                let selectedChildren = selectedElements.filter(s => s.pipeGroup === group).length;
-                let isEditMode = selectedChildren > 0 && selectedChildren < totalSelectable;
+            const pipesToAnimate = [...drawState.allPipes];
+            if (drawState.activePipe) pipesToAnimate.push(drawState.activePipe);
+
+            pipesToAnimate.forEach(group => {
+                let isEditMode = false;
+                if (group === drawState.activePipe) {
+                    isEditMode = true;
+                } else {
+                    let totalSelectable = group.children.filter(c => c.userData && c.userData.type).length;
+                    let selectedChildren = selectedElements.filter(s => s.pipeGroup === group).length;
+                    isEditMode = selectedChildren > 0 && selectedChildren < totalSelectable;
+                }
 
                 group.children.forEach(c => {
                     if (c.isGroup) {
