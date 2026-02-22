@@ -659,7 +659,8 @@
                 pts.push(new THREE.Vector3(point.x, point.y + size, point.z));
             }
             const geo = new THREE.BufferGeometry().setFromPoints(pts);
-            const line = new THREE.LineSegments(geo, guideMaterial);
+            const line = new THREE.LineSegments(geo, guideMaterial.clone());
+            line.userData = { type: 'guide' };
             line.computeLineDistances();
             return line;
         }
@@ -1053,9 +1054,9 @@
 
                 boxStartPos = { x: event.clientX, y: event.clientY };
 
-                const pipeMeshes = [];
-                drawState.allPipes.forEach(group => pipeMeshes.push(...group.children));
-                const intersects = raycaster.intersectObjects(pipeMeshes, false);
+                const selectableMeshes = [...guideState.activeLines];
+                drawState.allPipes.forEach(group => selectableMeshes.push(...group.children));
+                const intersects = raycaster.intersectObjects(selectableMeshes, false);
 
                 if (intersects.length === 0) {
                     // Initiate box selection
@@ -1283,15 +1284,24 @@
                 mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
                 raycaster.setFromCamera(mouse, camera);
 
-                const pipeMeshes = [];
-                drawState.allPipes.forEach(group => pipeMeshes.push(...group.children));
-                const intersects = raycaster.intersectObjects(pipeMeshes, false);
+                const selectableMeshes = [...guideState.activeLines];
+                drawState.allPipes.forEach(group => selectableMeshes.push(...group.children));
+                const intersects = raycaster.intersectObjects(selectableMeshes, false);
 
                 if (intersects.length > 0) {
                     const hitObj = intersects[0].object;
-                    const group = hitObj.parent;
                     window.lastSelectionHitPoint = intersects[0].point.clone();
 
+                    if (hitObj.userData && hitObj.userData.type === 'guide') {
+                        manualClickCount = 0;
+                        if (!event.shiftKey) selectedElements = [];
+                        const existIdx = selectedElements.findIndex(s => s.type === 'guide' && s.object === hitObj);
+                        if (existIdx === -1) selectedElements.push({ type: 'guide', object: hitObj });
+                        statusText.innerText = "Status: Guide selected. Press Backspace/Delete to remove.";
+                        return;
+                    }
+
+                    const group = hitObj.parent;
                     manualClickCount++;
 
                     if (manualClickCount === 1) {
@@ -1722,6 +1732,14 @@
                     // Group selected elements by pipeGroup
                     const groupsToProcess = new Map(); // pipeGroup -> { removedV: Set, removedE: Set }
                     selectedElements.forEach(sel => {
+                        if (sel.type === 'guide') {
+                            scene.remove(sel.object);
+                            if (sel.object.material) sel.object.material.dispose();
+                            if (sel.object.geometry) sel.object.geometry.dispose();
+                            guideState.activeLines = guideState.activeLines.filter(g => g !== sel.object);
+                            return;
+                        }
+
                         let rules = groupsToProcess.get(sel.pipeGroup);
                         if (!rules) {
                             rules = { removedV: new Set(), removedE: new Set() };
@@ -2127,11 +2145,25 @@
                 });
             });
 
+            guideState.activeLines.forEach(guide => {
+                if (guide.material) {
+                    guide.material.opacity = 1.0;
+                    guide.material.color.setHex(0x94a3b8);
+                }
+            });
+
             if (selectedElements.length > 0) {
                 const time = Date.now() * 0.005;
                 const pulse = 0.75 + Math.sin(time) * 0.25;
 
                 selectedElements.forEach(sel => {
+                    if (sel.type === 'guide') {
+                        if (sel.object.material) {
+                            sel.object.material.opacity = pulse;
+                            sel.object.material.color.setHex(0xef4444); // Red pulse
+                        }
+                        return;
+                    }
                     sel.pipeGroup.children.forEach(child => {
                         if (sel.type === 'vertex' && child.userData.type === 'vertex' && child.userData.index === sel.index) {
                             if (child.isGroup) child.children.forEach(sub => { if (sub.material) sub.material.opacity = pulse; });
