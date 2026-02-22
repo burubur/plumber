@@ -443,8 +443,8 @@
         // Reassign mouse controls so drawing (Left Click) doesn't move the camera
         controls.mouseButtons = {
             LEFT: null, // Left click is reserved completely for drawing pipes
-            MIDDLE: THREE.MOUSE.ROTATE, // Middle click orbits
-            RIGHT: THREE.MOUSE.PAN // Right click pans
+            MIDDLE: 0, // Middle click orbits (THREE.MOUSE.ROTATE = 0)
+            RIGHT: 2 // Right click pans (THREE.MOUSE.PAN = 2)
         };
         controls.enableZoom = false; // Disable default OrbitControls zooming
 
@@ -890,26 +890,7 @@
         window.addEventListener('pointerdown', (event) => {
             if (event.target.closest('#ui-container')) return;
 
-            // Auto-Targeting on Middle Click for Orbiting around a "Stationary Object"
-            if (event.button === 1) {
-                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
 
-                const pipeMeshes = [];
-                drawState.allPipes.forEach(group => pipeMeshes.push(...group.children));
-                const intersects = raycaster.intersectObjects(pipeMeshes, false);
-
-                if (intersects.length > 0) {
-                    const hitPoint = intersects[0].point;
-                    const offset = camera.position.clone().sub(controls.target);
-                    controls.target.copy(hitPoint);
-                    camera.position.copy(hitPoint).add(offset);
-                    controls.update();
-                    statusText.innerText = "Status: Orbiting around Stationary Object.";
-                }
-                return; // Let OrbitControls handle the drag natively
-            }
 
             if (appMode === 'move') {
                 if (event.button !== 0) return;
