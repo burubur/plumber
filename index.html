@@ -225,6 +225,9 @@ canvas {
             <button id="mode-draw" class="tool-btn active" title="Draw Pipe (P)">
                 <i data-lucide="pen-tool"></i>
             </button>
+            <button id="mode-move" class="tool-btn" title="Move Components (M)">
+                <i data-lucide="move"></i>
+            </button>
             <div class="divider"></div>
             <button id="undo-btn" class="tool-btn" title="Undo (Ctrl+Z)">
                 <i data-lucide="undo-2"></i>
@@ -302,6 +305,7 @@ const undoBtn = document.getElementById('undo-btn');
 const redoBtn = document.getElementById('redo-btn');
 const modeSelectBtn = document.getElementById('mode-select');
 const modeDrawBtn = document.getElementById('mode-draw');
+const modeMoveBtn = document.getElementById('mode-move');
 const centerViewBtn = document.getElementById('center-view-btn');
 
 const axisBadges = {
@@ -1327,6 +1331,7 @@ function setSelectMode() {
     appMode = 'select';
     modeSelectBtn.classList.add('active');
     modeDrawBtn.classList.remove('active');
+    if (modeMoveBtn) modeMoveBtn.classList.remove('active');
 
     if (drawState.points.length > 0) {
         finalizeCurrentPipe();
@@ -1343,11 +1348,28 @@ function setDrawMode() {
     appMode = 'draw';
     modeDrawBtn.classList.add('active');
     modeSelectBtn.classList.remove('active');
+    if (modeMoveBtn) modeMoveBtn.classList.remove('active');
     statusText.innerText = "Status: Ready. Click grid to set Start Point.";
+}
+
+function setMoveMode() {
+    if (selectedElements.length === 0) {
+        statusText.innerText = "Status: Select components first before moving.";
+        setSelectMode();
+        return;
+    }
+    appMode = 'move';
+    activeAxis = 'f';
+    updateAxisUI();
+    if (modeMoveBtn) modeMoveBtn.classList.add('active');
+    modeSelectBtn.classList.remove('active');
+    modeDrawBtn.classList.remove('active');
+    statusText.innerText = "Status: Move Mode active. Press X/Y/Z to filter lock, then Mouse Drag.";
 }
 
 modeSelectBtn.addEventListener('click', setSelectMode);
 modeDrawBtn.addEventListener('click', setDrawMode);
+if (modeMoveBtn) modeMoveBtn.addEventListener('click', setMoveMode);
 
 function centerView() {
     if (drawState.allPipes.length > 0) {
@@ -1556,30 +1578,31 @@ window.addEventListener('keydown', (e) => {
             e.preventDefault();
             setDrawMode();
         } else if (e.key === 'm' || e.key === 'M') {
-            if (appMode === 'select') {
-                appMode = 'move';
-                statusText.innerText = "Status: Move Mode active. Press X/Y/Z to filter lock, then Mouse Drag.";
-            }
+            setMoveMode();
         } else if (e.key === 'x' || e.key === 'X') {
             if (appMode !== 'move') setDrawMode();
             activeAxis = 'x';
             updateAxisUI();
-            if (drawState.points.length > 0) statusText.innerText = `Status: Switched to [X-Axis] lock.`;
+            if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [X-Axis] lock.`;
+            else if (appMode === 'move') statusText.innerText = `Status: Move locked to [X-Axis].`;
         } else if (e.key === 'y' || e.key === 'Y') {
             if (appMode !== 'move') setDrawMode();
             activeAxis = 'y';
             updateAxisUI();
-            if (drawState.points.length > 0) statusText.innerText = `Status: Switched to [Y-Axis / Depth] lock.`;
+            if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Y-Axis / Depth] lock.`;
+            else if (appMode === 'move') statusText.innerText = `Status: Move locked to [Y-Axis / Depth].`;
         } else if (e.key === 'z' || e.key === 'Z') {
             if (appMode !== 'move') setDrawMode();
             activeAxis = 'z';
             updateAxisUI();
-            if (drawState.points.length > 0) statusText.innerText = `Status: Switched to [Z-Axis / Vertical] lock.`;
+            if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Z-Axis / Vertical] lock.`;
+            else if (appMode === 'move') statusText.innerText = `Status: Move locked to [Z-Axis / Vertical].`;
         } else if (e.key === 'f' || e.key === 'F') {
             if (appMode !== 'move') setDrawMode();
             activeAxis = 'f';
             updateAxisUI();
-            if (drawState.points.length > 0) statusText.innerText = `Status: Switched to [Free / Diagonal] routing.`;
+            if (drawState.points.length > 0 && appMode === 'draw') statusText.innerText = `Status: Switched to [Free / Diagonal] routing.`;
+            else if (appMode === 'move') statusText.innerText = `Status: Move [Free / Diagonal] routing.`;
         } else if (e.key === 'c' || e.key === 'C') {
             centerView();
         } else if (e.key === 'Escape') {
