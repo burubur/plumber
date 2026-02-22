@@ -1,0 +1,112 @@
+# Product Requirements Document (PRD): Plumber (30-Minute Prototype)
+
+## 1. Overview
+This PRD outlines the requirements for the **30-Minute Prototype** of Plumber. The objective is to demonstrate the core value proposition: a dead-simple, browser-based 3D environment for routing MEP (specifically plumbing pipes) using a SketchUp-like push/pull interface.
+
+## 2. Goals & Non-Goals
+### Goals
+- Prove that browser-based 3D geometry manipulation is viable for MEP routing.
+- Deliver a working, clickable prototype within a 30-minute implementation timebox.
+- Establish the baseline Three.js scene architecture (Camera, Lighting, Grid, Orbit Controls).
+- Implement basic Raycasting to translate 2D mouse clicks into 3D coordinates.
+- Implement Grid Snapping to ensure points align to regular intervals.
+- **Implement Smart Conjunctions:** Pipes connect automatically if endpoints are in proximity, generating distinct spherical ball-joints to seamlessly traverse arbitrary angles instead of creating unnatural sharp breaks.
+
+### Non-Goals (For this 30-min phase)
+- Parametric catalogs (selecting specific PVC sizes or materials).
+- Predefined fixtures (Toilets, Sinks).
+- Saving, exporting, or Bill of Materials (BOM) generation.
+- Clash detection.
+
+## 3. Component Organization
+To fully support granular editing and interaction natively within the 3D environment, the pipeline architecture relies on a hierarchy of **Components** rather than monolithic solid meshes.
+- **Vertex (Joint):** The most granular unit, representing an exact 3D coordinate where a system starts, ends, or bends. Visually represented as a Sphere. Moving a vertex dynamically recalculates any edges attached to it.
+- **Edge (Segment):** The second tier in the hierarchy, representing the straight structural element connecting exactly two vertices. Visually represented as a Cylinder. Moving an edge dynamically translates both of its connected vertices simultaneously.
+- **Component:** The third tier, which represents a complete, cohesive individual entity built from vertices and edges, such as a single contiguous pipeline or a dedicated electrical line run.
+- **Component Group:** The fourth and highest level container, representing an arbitrarily grouped set. This can hold a mixture of components, a set of disparate edges, or a set of vertices.
+
+By adopting this Component-based structural model, we allow users to precisely pick, box-select, translate, and modify specific bottlenecks within a complex pipe network without having to delete and redraw massive sections.
+
+## 4. User Journeys & Acceptance Criteria
+
+### Journey 1: Scene Navigation
+**As a** user, **I want to** navigate the 3D space easily, **so that** I can view my design from any angle.
+- **AC1:** The user is presented with a 3D canvas featuring a visual floor grid for orientation. The background of the canvas MUST be transparent to allow the drawing to hover visibly over the UI.
+- **AC2:** The user can middle-click and drag the canvas to Orbit the camera around the center point, preventing interference with left-click drawing.
+- **AC3:** The user can use the mouse wheel (or trackpad scroll) to zoom in and out.
+- **AC4:** The user can right-click and drag (or shift+click) to pan the camera laterally.
+- **AC5:** A floating toolbar with soft shadows and rounded borders (resembling Excalidraw) contains global operation buttons powered by minimalist Lucide icons (e.g., Draw Mode, Select Mode, Undo, Redo, Clear).
+
+### Journey 2: Drawing and Snapping a Pipe Segment
+**As a** user, **I want to** click two points in space, **so that** a 3D pipe connects them.
+- **AC1:** The user clicks near the grid plane. The system calculates the point and **snaps** it to the nearest whole grid coordinate to establish "Point A" (Start Node). By default, this point is on the ground plane (elevation 0). However, if the user explicitly switches the axis lock to `Z` or `Free` before establishing Point A, the system dynamically projects a mathematical interaction plane directly facing their camera, enabling users to seamlessly start rendering pipes floating natively in the air or deep underground.
+- **AC2:** The system registers "Point A" and displays a visual indicator (red sphere).
+- **AC3:** The user clicks a second time. The coordinate again snaps to the nearest grid point to establish "Point B" (End Node).
+- **AC4:** **Axis Locking & Free Routing:** Routing defaults to strictly locking to one orthogonal axis (the **X-Axis**) when dragging the mouse, but can also be unlocked for free form / diagonal drawing.
+- **AC5:** A visual interface panel specifically overlays on the screen showing `X`, `Y`, `Z`, and `Free` states, highlighting the active one. Additionally, the 3D grid physical origin displays dynamic directional Text Sprites (`+x`, `+y`, `+z`) so users immediately recognize map orientation and positive polarity.
+- **AC6:** Drawing mode can be explicitly activated by pressing the **`P`** key. Additionally, if the user presses the **`X`**, **`Y`**, **`Z`**, or **`F`** keys at any time, the application automatically switches to Drawing mode and dynamically locks the pipe extension strictly to the pressed axis, or completely frees the bounds (`F`) to draw diagonally to any snapped grid coordinate.
+- **AC7:** A live visual preview (ghost pipe) follows the mouse cursor precisely respecting the active axis or spanning the diagonal vector if "Free" routing is selected.
+- **AC8:** **Aborting & Finalizing:** The user can explicitly right-click their mouse to finalize the current pipeline and securely drop their active routing state without losing previous joints. Alternatively, the user can press the **`Escape`** key to forcibly clear the preview and abort drawing immediately, leaving intact any established structural pipes.
+- **AC9:** If Point A or Point B is drawn sufficiently close to an existing pipe's endpoint, the endpoints "snap" together seamlessly.
+- **AC10:** **Fitting Injection & Elbows:** When pipes route across any angle or bend, the system injects a distinctive universal spherical ball-joint mesh at the node. This serves geometrically as both a **90° Elbow** and a **45° Elbow** (and any other angle) allowing arbitrary routing corners to safely resolve.
+- **AC11:** **Intersections:** If a user draws a new pipe that snaps directly into the *middle* of an existing pipe (instead of an endpoint), the pipeline is split and a **Tee fitting (T-junction)** is generated.
+- **AC12:** If the user clicks a point that is NOT in direct proximity to an existing pipe, it will NOT connect to it, resulting in a strictly separated pipe line.
+- **AC13:** **Manual Length Typing:** After plotting a starting coordinate, instead of merely tracking the cursor via mouse, users can type a specific number (e.g., `10` or `.5`) using the keyboard and press `Enter` to forcibly draw a segment exactly that long extending out across the currently locked axis or relative inferred direction. A responsive UI length badge reflects the typed numerals mid-routing.
+
+### Journey 3: Clearing the Workspace
+**As a** user, **I want to** reset the canvas, **so that** I can start a new design.
+- **AC1:** The user clicks a persistent "Clear" button overlaid on the UI.
+- **AC2:** All drawn pipes and indicators are instantly removed from the 3D scene.
+- **AC3:** The camera view remains unchanged (does not reset the user's orbit/pan state).
+
+### Journey 4: Undo and Redo Actions
+**As a** user, **I want to** undo my most recent actions, **so that** I can correct mistakes without clearing the entire canvas.
+- **AC1:** The user can click an "Undo" button or press `Ctrl+Z` (or `Cmd+Z` on Mac) to remove the most recently finished pipe segment.
+- **AC2:** The user can click a "Redo" button or press `Ctrl+Y` (or `Cmd+Shift+Z` on Mac) to restore an undone pipe segment.
+- **AC3:** If the user draws a new pipe while in an "undone" state, the redo history is cleared.
+- **AC4:** Clearing the canvas also clears the undo and redo history.
+
+### Journey 5: Selecting and Deleting Components
+**As a** user, **I want to** precisely select pipeline nodes or segments and delete them, **so that** I can remove specific structural bottlenecks.
+- **AC1:** The user can explicitly activate selection mode by clicking the "Select Mode" button on the toolbar or by pressing the **`Spacebar`** key, suspending drawing operations.
+- **AC2:** **Network Selection (Single Click):** By default, when a user clicks any vertex or edge on the grid, it auto-selects the entire physically connected pipeline network (all joined components and groups) instantly for broad manipulation.
+- **AC3:** **Multi-Selection (Shift-Click):** The user can hold the `Shift` key while clicking to accumulate new networks into the selection.
+- **AC4:** **Isolate Selection (Double-Click):** If the user double-clicks on any single vertex or edge, the selection immediately narrows from the full network down to *only* that specific intersected child component.
+- **AC5:** **Re-Network Selection (Triple-Click):** If the user rapidly triple-clicks the isolated component, it will expand the selection back out to grab the entire physically connected pipeline network once again.
+- **AC6:** **Box Multiple Selection:** Users can click and drag over empty space to draw a dashed rectangle selection box. Upon releasing, any vertex or edge components that physically fall within that 2D screen region are aggregated into a multi-selection state.
+- **AC7:** When a structural component is selected, it becomes visually highlighted by applying a blinking animation (oscillating opacity between 50% and 100%) directly to that specific sphere or cylinder, keeping the rest of the unselected pipe structure solid.
+- **AC8:** Individual segments or vertices can be painted uniquely. Selecting an object and clicking a color palette swatch instantly recolors ONLY that sub-component section. This is persistently saved across moves and reloads.
+- **AC9:** The status text natively tracks how many items are currently selected.
+- **AC10:** Pressing the `Backspace` or `Delete` key instantly removes ONLY the currently selected vertexes or edges. If an edge or inner vertex is removed from the middle of a continuous pipe, the system cleanly cleaves the network, breaking the pipe into multiple independent, structurally sound groups without destroying unaffected segments. Clicking an empty space deselects everything.
+
+### Journey 6: Translating / Moving Components
+**As a** user, **I want to** adjust the positions of my existing pipes or nodes, **so that** I don't have to delete and redraw them manually just to nudge them.
+- **AC1:** The user can press the **`M`** key at any point to transition into **Move Mode**. If they click and drag the canvas without having selected anything yet, the system intelligently drops them gracefully back into standard selection state to prevent interaction lockouts.
+- **AC2:** Once in Move Mode, the user can manually drag the pointer to intuitively shift the coordinates of the selected components parallel to the camera's view intuitively (Up, Down, Left, Right across the screen), eliminating the restriction of previous ground-plane sliding.
+- **AC3:** **Axis-Locked Move:** After pressing `M`, if the user presses `X`, `Y`, or `Z` individually, it will explicitly lock the movement delta specifically to that axis regardless of mouse drift.
+- **AC4:** Because the selected components are dynamically moved, the pipeline framework intrinsically regenerates connected edges resolving to the repositioned vertex nodes mathematically, updating immediately upon drag.
+
+### Journey 7: Persistence Across Sessions
+**As a** user, **I want to** have my workspace automatically saved, **so that** if I refresh the page or return later, my progress is not lost.
+- **AC1:** Every time a pipe is finalized, undone, redone, or the canvas is cleared, the application silently saves the current workspace state to the browser's local storage.
+- **AC2:** When the user reloads or reopens the browser tab, the application automatically reads the local storage and restores the 3D pipe network exactly as it was.
+- **AC3:** The Undo/Redo history stack resets on a fresh page load; the application restores the visual pipes but establishes the recovered layout as the base "Action 0".
+
+### Journey 8: Viewport Controls & Resets
+**As a** user, **I want to** easily reset the camera view to the center of my work, **so that** I don't get lost in the infinite 3D space after panning or zooming too far away.
+- **AC1:** A persistent "Center View" button (Target/Focus icon) is available in the bottom UI panel.
+- **AC2:** Clicking the button or pressing the **`C`** hotkey instantly transports the camera and target focus to frame the currently built pipeline structures.
+- **AC3:** If the workspace is empty, it elegantly resets the camera precisely to the default origin starting angle.
+- **AC4:** Pressing and holding the middle mouse scroller wheel securely pivots the camera directly upon the hovered object, making it the "Stationary Object" of rotation while preserving the camera's angle flawlessly.
+
+## 5. UI/UX Requirements
+- **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling. Built utilizing an "Infinite" 3D ground grid. Rather than forcing memory-heavy gigantic bounds, the infinite grid efficiently locks to the camera's coordinates mathematically utilizing a custom fading GLSL shader (making edges dissolve seamlessly into the background to simulate absolute infinity).
+- **Overlay UI:** A minimalistic HTML `div` overlay containing:
+  - App Title ("Plumber Prototype").
+  - Status text indicating state (e.g., "Ready: Click to start pipe").
+  - Clear Canvas button.
+- **Cursor Feedback:** The cursor must feel responsive over the 3D canvas (e.g., `crosshair` when drawing).
+
+## 6. Deployment Architecture
+- **Single-File Integrity:** The entire application (Three.js 3D logic, user interaction state, CSS styling, and component markup) natively compiles down strictly into a single standalone `index.html` file.
+- **Serverless GitHub Pages Ready:** Because it safely relies entirely on client-side ES modules via unpkg without dense framework bundling or trailing backend prerequisites, this single document can be immediately dropped into any static host (like GitHub Pages, Vercel, or Netlify) for instantaneous global deployment and frictionless peer access.
