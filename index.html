@@ -1532,9 +1532,12 @@
                         lengthBuffer = '';
                         updateLengthUI();
 
-                        if (!isNaN(val) && lastIntersectPoint) {
+                        if (!isNaN(val)) {
                             const lastPt = drawState.points[drawState.points.length - 1];
-                            let dir = lastIntersectPoint.clone().sub(lastPt);
+                            let dir = new THREE.Vector3();
+                            if (lastIntersectPoint) {
+                                dir.copy(lastIntersectPoint).sub(lastPt);
+                            }
 
                             // Force vector rigidly onto explicitly locked axis
                             if (activeAxis === 'x') {
