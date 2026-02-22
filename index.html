@@ -677,7 +677,28 @@
 
             for (let i = 0; i < points.length; i++) {
                 const vColor = metaMap.vertex[i]?.color || hexColor;
-                const vFitting = metaMap.vertex[i]?.fitting || 'joint';
+                let vFitting = metaMap.vertex[i]?.fitting || 'joint';
+
+                const dirIn = new THREE.Vector3();
+                const dirOut = new THREE.Vector3();
+
+                // Automatically convert 90-degree orthographic corners into PVC elbows
+                if (vFitting === 'joint' && i > 0 && i < points.length - 1) {
+                    dirIn.subVectors(points[i], points[i - 1]).normalize();
+                    dirOut.subVectors(points[i + 1], points[i]).normalize();
+                    if (Math.abs(dirIn.dot(dirOut)) < 0.05) {
+                        vFitting = 'elbow90';
+                    }
+                } else if (vFitting === 'elbow90') {
+                    if (i > 0 && i < points.length - 1) {
+                        dirIn.subVectors(points[i], points[i - 1]).normalize();
+                        dirOut.subVectors(points[i + 1], points[i]).normalize();
+                    } else {
+                        dirIn.set(1, 0, 0);
+                        dirOut.set(0, 1, 0);
+                    }
+                }
+
                 const mat = getPipeMaterial(vColor);
 
                 let jointGeo;
@@ -702,8 +723,29 @@
                         mesh.rotateX(Math.PI);
                     }
                 } else if (vFitting === 'elbow90') {
-                    jointGeo = new THREE.BoxGeometry(radius * 2.2, radius * 2.2, radius * 2.2);
-                    mesh = new THREE.Mesh(jointGeo, mat);
+                    mesh = new THREE.Group();
+                    const bendSize = radius * 1.5;
+
+                    const p0 = dirIn.clone().multiplyScalar(-bendSize);
+                    const p1 = new THREE.Vector3(0, 0, 0);
+                    const p2 = dirOut.clone().multiplyScalar(bendSize);
+
+                    const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+                    const tubeGeo = new THREE.TubeGeometry(curve, 16, radius * 1.15, 16, false);
+                    mesh.add(new THREE.Mesh(tubeGeo, mat));
+
+                    const collarGeo = new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, radius * 0.8, 16);
+                    collarGeo.rotateX(Math.PI / 2);
+
+                    const collar1 = new THREE.Mesh(collarGeo, mat);
+                    collar1.position.copy(p0);
+                    collar1.lookAt(collar1.position.clone().sub(dirIn));
+                    mesh.add(collar1);
+
+                    const collar2 = new THREE.Mesh(collarGeo, mat);
+                    collar2.position.copy(p2);
+                    collar2.lookAt(collar2.position.clone().add(dirOut));
+                    mesh.add(collar2);
                 } else if (vFitting === 'tee') {
                     mesh = new THREE.Group();
                     const cyl = new THREE.CylinderGeometry(radius * 1.2, radius * 1.2, radius * 3, 16);
