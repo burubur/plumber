@@ -1575,6 +1575,12 @@
                                 drawState.tempMarker = null;
                             }
 
+                            if (drawState.ghostPipe) {
+                                drawState.ghostPipe.visible = false;
+                            }
+
+                            lastIntersectPoint = newPt.clone();
+
                             statusText.innerText = `Status: Built ${val} unit segment. Click or type to continue.`;
                             saveState();
                         }
