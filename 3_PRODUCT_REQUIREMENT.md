@@ -72,6 +72,7 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC8:** Individual segments or vertices can be painted uniquely. Selecting an object and clicking a color palette swatch instantly recolors ONLY that sub-component section. This is persistently saved across moves and reloads.
 - **AC9:** The status text natively tracks how many items are currently selected.
 - **AC10:** Pressing the `Backspace` or `Delete` key instantly removes ONLY the currently selected vertexes or edges. If an edge or inner vertex is removed from the middle of a continuous pipe, the system cleanly cleaves the network, breaking the pipe into multiple independent, structurally sound groups without destroying unaffected segments. Clicking an empty space deselects everything.
+- **AC11:** **Draw from Selection:** If the user has a vertex or edge selected and transitions into Draw Mode (e.g., by pressing **`P`**), the system automatically acquires the exact coordinate that was clicked and instantly begins a new pipeline routing directly from that node, allowing seamless drawing continuations without needing to manually realign the cursor.
 
 ### Journey 5: Translating / Moving Components
 **As a** user, **I want to** adjust the positions of my existing pipes or nodes, **so that** I don't have to delete and redraw them manually just to nudge them.
@@ -86,7 +87,7 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC2:** When the user reloads or reopens the browser tab, the application automatically reads the local storage and restores the 3D pipe network exactly as it was.
 - **AC3:** The Undo/Redo history stack resets on a fresh page load; the application restores the visual pipes but establishes the recovered layout as the base "Action 0".
 
-### Journey 8: Viewport Controls & Resets
+### Journey 7: Viewport Controls & Resets
 **As a** user, **I want to** easily reset the camera view to the center of my work, **so that** I don't get lost in the infinite 3D space after panning or zooming too far away.
 - **AC1:** A persistent "Center View" button (Target/Focus icon) is available in the bottom UI panel.
 - **AC2:** Clicking the button or pressing the **`C`** hotkey instantly transports the camera and target focus to frame the currently built pipeline structures.

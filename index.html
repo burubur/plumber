@@ -1134,7 +1134,7 @@
                             });
                         });
 
-                        statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move.`;
+                        statusText.innerText = `Status: ${selectedElements.length} Component(s) network selected. Press M to Move, or P to draw from Hit Point.`;
 
                     } else if (event.detail === 2) {
                         // Double click: Focus and select single specific segment/joint
@@ -1151,10 +1151,12 @@
                         const existIdx = selectedElements.findIndex(s => s.type === newSel.type && s.pipeGroup === newSel.pipeGroup && (s.type === 'vertex' ? s.index === newSel.index : s.startIndex === newSel.startIndex));
                         if (existIdx === -1) selectedElements.push(newSel);
 
-                        statusText.innerText = `Status: Focused on ${hitObj.userData.type}.`;
+                        statusText.innerText = `Status: Focused on ${hitObj.userData.type}. Press P to draw from here.`;
                     }
+                    window.lastSelectionHitPoint = intersects[0].point.clone();
                 } else if (!event.shiftKey) {
                     selectedElements = [];
+                    window.lastSelectionHitPoint = null;
                     statusText.innerText = "Status: Selection cleared.";
                 }
             }
@@ -1338,12 +1340,26 @@
 
         function setDrawMode() {
             if (appMode === 'draw') return;
-            selectedElements = []; // Clear selection when drawing overrides
             appMode = 'draw';
             modeDrawBtn.classList.add('active');
             modeSelectBtn.classList.remove('active');
             if (modeMoveBtn) modeMoveBtn.classList.remove('active');
-            statusText.innerText = "Status: Ready. Click grid to set Start Point.";
+
+            if (selectedElements.length > 0 && window.lastSelectionHitPoint) {
+                let startPt = window.lastSelectionHitPoint.clone();
+                selectedElements = []; // Clear selection visual override
+                abortCurrentDraw();
+                drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), markerMaterial);
+                drawState.tempMarker.position.copy(startPt);
+                scene.add(drawState.tempMarker);
+                drawState.points.push(startPt);
+                lastIntersectPoint = startPt.clone();
+                statusText.innerText = `Status: Start point acquired from selection. Dragging on [${activeAxis.toUpperCase()}-Axis]...`;
+                window.lastSelectionHitPoint = null; // Consume event
+            } else {
+                selectedElements = []; // Clear selection when drawing overrides
+                statusText.innerText = "Status: Ready. Click grid to set Start Point.";
+            }
         }
 
         function setMoveMode() {
