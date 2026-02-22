@@ -54,20 +54,13 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC13:** **Manual Dimensional Routing:** After plotting a starting coordinate, instead of merely tracking the cursor via mouse, the user can explicitly press the **`X`**, **`Y`**, or **`Z`** key to lock the drawing axis, and then immediately type a numeric value (e.g., `5`) using the keyboard. The user must then explicitly press `Enter` to confirm, otherwise the pipe will not be created, and the status bar displays "Hit enter to confirm" while typing. This forcibly draws a pipe segment extending exactly that specified distance along the locked axis. The default measurement unit is definitively set to **centimeters (cm)**. A responsive UI length badge reflects the typed numerals mid-routing.
 - **AC14:** **Seamless Continual Routing:** Immediately after pressing `Enter` to finalize a dimensional segment, the newly created endpoint automatically becomes the active starting coordinate for the next segment, retaining the last edge. For example: the user clicks a start point -> hits `X` or `Y` or `Z` -> inputs `10` -> hits `Enter` (a line is seamlessly created) -> then immediately hits `Y` -> inputs `5` -> hits `Enter` (a new connecting line is created). This enables a seamless continual piping creation flow without ever needing to touch or move the mouse again.
 
-### Journey 3: Clearing the Workspace
-**As a** user, **I want to** reset the canvas, **so that** I can start a new design.
-- **AC1:** The user clicks a persistent "Clear" button overlaid on the UI.
-- **AC2:** All drawn pipes and indicators are instantly removed from the 3D scene.
-- **AC3:** The camera view remains unchanged (does not reset the user's orbit/pan state).
-
-### Journey 4: Undo and Redo Actions
+### Journey 3: Undo and Redo Actions
 **As a** user, **I want to** undo my most recent actions, **so that** I can correct mistakes without clearing the entire canvas.
 - **AC1:** The user can click an "Undo" button or press `Ctrl+Z` (or `Cmd+Z` on Mac) to remove the most recently finished pipe segment.
 - **AC2:** The user can click a "Redo" button or press `Ctrl+Y` (or `Cmd+Shift+Z` on Mac) to restore an undone pipe segment.
 - **AC3:** If the user draws a new pipe while in an "undone" state, the redo history is cleared.
-- **AC4:** Clearing the canvas also clears the undo and redo history.
 
-### Journey 5: Selecting and Deleting Components
+### Journey 4: Selecting and Deleting Components
 **As a** user, **I want to** precisely select pipeline nodes or segments and delete them, **so that** I can remove specific structural bottlenecks.
 - **AC1:** The user can explicitly activate selection mode by clicking the "Select Mode" button on the toolbar or by pressing the **`Spacebar`** key, suspending drawing operations.
 - **AC2:** **Network Selection (Single Click):** By default, when a user clicks any vertex or edge on the grid, it auto-selects the entire physically connected pipeline network (all joined components and groups) instantly for broad manipulation.
@@ -80,16 +73,16 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **AC9:** The status text natively tracks how many items are currently selected.
 - **AC10:** Pressing the `Backspace` or `Delete` key instantly removes ONLY the currently selected vertexes or edges. If an edge or inner vertex is removed from the middle of a continuous pipe, the system cleanly cleaves the network, breaking the pipe into multiple independent, structurally sound groups without destroying unaffected segments. Clicking an empty space deselects everything.
 
-### Journey 6: Translating / Moving Components
+### Journey 5: Translating / Moving Components
 **As a** user, **I want to** adjust the positions of my existing pipes or nodes, **so that** I don't have to delete and redraw them manually just to nudge them.
 - **AC1:** The user can press the **`M`** key at any point to transition into **Move Mode**. If they click and drag the canvas without having selected anything yet, the system intelligently drops them gracefully back into standard selection state to prevent interaction lockouts.
 - **AC2:** Once in Move Mode, the user can manually drag the pointer to intuitively shift the coordinates of the selected components parallel to the camera's view intuitively (Up, Down, Left, Right across the screen), eliminating the restriction of previous ground-plane sliding.
 - **AC3:** **Axis-Locked Move:** After pressing `M`, if the user presses `X`, `Y`, or `Z` individually, it will explicitly lock the movement delta specifically to that axis regardless of mouse drift.
 - **AC4:** Because the selected components are dynamically moved, the pipeline framework intrinsically regenerates connected edges resolving to the repositioned vertex nodes mathematically, updating immediately upon drag.
 
-### Journey 7: Persistence Across Sessions
+### Journey 6: Persistence Across Sessions
 **As a** user, **I want to** have my workspace automatically saved, **so that** if I refresh the page or return later, my progress is not lost.
-- **AC1:** Every time a pipe is finalized, undone, redone, or the canvas is cleared, the application silently saves the current workspace state to the browser's local storage.
+- **AC1:** Every time a pipe is finalized, undone, or redone, the application silently saves the current workspace state to the browser's local storage.
 - **AC2:** When the user reloads or reopens the browser tab, the application automatically reads the local storage and restores the 3D pipe network exactly as it was.
 - **AC3:** The Undo/Redo history stack resets on a fresh page load; the application restores the visual pipes but establishes the recovered layout as the base "Action 0".
 
@@ -105,7 +98,6 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **Overlay UI:** A minimalistic HTML `div` overlay containing:
   - App Title ("Plumber Prototype").
   - Status text indicating state (e.g., "Ready: Click to start pipe").
-  - Clear Canvas button.
 - **Cursor Feedback:** The cursor must feel responsive over the 3D canvas (e.g., `crosshair` when drawing).
 
 ## 6. Deployment Architecture

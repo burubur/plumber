@@ -235,10 +235,6 @@
             <button id="redo-btn" class="tool-btn" title="Redo (Ctrl+Y)">
                 <i data-lucide="redo-2"></i>
             </button>
-            <div class="divider"></div>
-            <button id="clear-btn" class="tool-btn" title="Clear Canvas">
-                <i data-lucide="trash-2"></i>
-            </button>
         </div>
 
         <!-- Floating Properties Panel -->
@@ -300,7 +296,6 @@
 
         // --- UI Elements ---
         const statusText = document.getElementById('status-text');
-        const clearBtn = document.getElementById('clear-btn');
         const undoBtn = document.getElementById('undo-btn');
         const redoBtn = document.getElementById('redo-btn');
         const modeSelectBtn = document.getElementById('mode-select');
@@ -1185,20 +1180,6 @@
             statusText.innerText = "Status: Pipe finished. Click grid to start a new Node.";
             saveState();
         }
-
-        // --- Memory Management / Format Clear ---
-        clearBtn.addEventListener('click', () => {
-            if (drawState.points.length > 0) finalizeCurrentPipe();
-
-            drawState.allPipes.forEach(obj => {
-                scene.remove(obj);
-                disposePipeMesh(obj);
-            });
-            drawState.allPipes.length = 0;
-
-            saveState();
-            statusText.innerText = "Status: Space cleared. Click grid to set Start Point.";
-        });
 
         // --- Undo / Redo & Local Storage Management ---
         const STORAGE_KEY = 'plumber_prototype_state';
