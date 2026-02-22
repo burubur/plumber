@@ -777,11 +777,31 @@
                 if (i < points.length - 1) {
                     const distance = points[i].distanceTo(points[i + 1]);
                     if (distance === 0) continue;
+
+                    let startOffset = 0;
+                    if (vFitting === 'elbow90') startOffset = radius * 1.5;
+
+                    let nextFitting = metaMap.vertex[i + 1]?.fitting || 'joint';
+                    if (nextFitting === 'joint' && i + 1 > 0 && i + 1 < points.length - 1) {
+                        const nDirIn = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
+                        const nDirOut = new THREE.Vector3().subVectors(points[i + 2], points[i + 1]).normalize();
+                        if (Math.abs(nDirIn.dot(nDirOut)) < 0.05) {
+                            nextFitting = 'elbow90';
+                        }
+                    }
+
+                    let endOffset = 0;
+                    if (nextFitting === 'elbow90') endOffset = radius * 1.5;
+
+                    const activeDistance = Math.max(0.01, distance - startOffset - endOffset);
                     const eColor = metaMap.edge[i]?.color || hexColor;
                     const segment = new THREE.Mesh(cylinderGeo, getPipeMaterial(eColor));
-                    segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor };
-                    segment.scale.set(1, 1, distance);
-                    segment.position.copy(points[i]).lerp(points[i + 1], 0.5);
+                    segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset };
+
+                    segment.scale.set(1, 1, activeDistance);
+                    const dir = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
+                    const centerPos = points[i].clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
+                    segment.position.copy(centerPos);
                     segment.lookAt(points[i + 1]);
                     group.add(segment);
                 }
@@ -2170,7 +2190,10 @@
                             }
                             if (c.userData.type === 'edge') {
                                 const s = dist * 0.003; // Constant thin wireframe line
-                                c.scale.set(s, s, c.scale.z);
+                                c.scale.set(s, s, c.userData.distance);
+                                const pStart = c.parent.sourcePoints[c.userData.startIndex];
+                                const pEnd = c.parent.sourcePoints[c.userData.endIndex];
+                                c.position.copy(pStart).lerp(pEnd, 0.5);
                                 c.material.color.set(c.userData.color || '#94a3b8');
                             }
                         } else {
@@ -2179,7 +2202,12 @@
                                 c.material.color.set(c.userData.color || '#94a3b8');
                             }
                             if (c.userData.type === 'edge') {
-                                c.scale.set(1, 1, c.scale.z);
+                                const activeDistance = Math.max(0.01, c.userData.distance - c.userData.startOffset - c.userData.endOffset);
+                                c.scale.set(1, 1, activeDistance);
+                                const pStart = c.parent.sourcePoints[c.userData.startIndex];
+                                const pEnd = c.parent.sourcePoints[c.userData.endIndex];
+                                const dir = new THREE.Vector3().subVectors(pEnd, pStart).normalize();
+                                c.position.copy(pStart).add(dir.multiplyScalar(c.userData.startOffset + activeDistance / 2));
                                 c.material.color.set(c.userData.color || '#94a3b8');
                             }
                         }
