@@ -229,6 +229,50 @@
             border-color: #0f172a !important;
         }
 
+        .menu-item,
+        .size-menu-item,
+        .color-menu-item {
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            color: #475569;
+            border-radius: 4px;
+        }
+
+        .menu-item:hover,
+        .size-menu-item:hover,
+        .color-menu-item:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .has-submenu {
+            position: relative;
+        }
+
+        .submenu-container {
+            position: absolute;
+            left: 100%;
+            top: 0;
+            display: none;
+            background: white;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 4px;
+            width: max-content;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            z-index: 60;
+        }
+
+        #submenu-size {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .has-submenu:hover .submenu-container {
+            display: block;
+        }
+
         #tooltip {
             position: absolute;
             background: rgba(15, 23, 42, 0.85);
@@ -518,8 +562,8 @@
             </div>
         </div>
 
-        <!-- Right-Click Pipe Size Context Menu -->
-        <div id="pipe-size-menu" style="
+        <!-- Right-Click Context Menu -->
+        <div id="context-menu" style="
           position: absolute;
           display: none;
           background: white;
@@ -529,25 +573,35 @@
           box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
           z-index: 50;
         ">
-            <div style="
-            padding: 4px 8px;
-            font-weight: bold;
-            border-bottom: 1px solid #e2e8f0;
-            margin-bottom: 4px;
-          ">
-                Pipe Size
+            <div class="menu-item has-submenu" id="menu-item-color">
+                Color <span style="float:right; margin-left: 10px;">▸</span>
+                <!-- Color Submenu -->
+                <div id="submenu-color" class="submenu-container">
+                    <div class="color-menu-item" data-color="#94a3b8">Vent / Waste (Gray)</div>
+                    <div class="color-menu-item" data-color="#ef4444">Hot Water (Red)</div>
+                    <div class="color-menu-item" data-color="#3b82f6">Cold Water (Blue)</div>
+                    <div class="color-menu-item" data-color="#a855f7">Reclaimed (Purple)</div>
+                    <div class="color-menu-item" data-color="#f59e0b">Gas (Yellow)</div>
+                </div>
             </div>
-            <div class="size-menu-item" data-radius="0.125">1/4 inch</div>
-            <div class="size-menu-item" data-radius="0.25">1/2 inch</div>
-            <div class="size-menu-item" data-radius="0.375">3/4 inch</div>
-            <div class="size-menu-item" data-radius="0.5">1 inch</div>
-            <div class="size-menu-item" data-radius="0.75">1.5 inch</div>
-            <div class="size-menu-item" data-radius="1.0">2 inch</div>
-            <div class="size-menu-item" data-radius="1.25">2.5 inch</div>
-            <div class="size-menu-item" data-radius="1.5">3 inch</div>
-            <div class="size-menu-item" data-radius="1.75">3.5 inch</div>
-            <div class="size-menu-item" data-radius="2.0">4 inch</div>
-            <div class="size-menu-item" data-radius="2.5">5 inch</div>
+
+            <div class="menu-item has-submenu" id="menu-item-size">
+                Size <span style="float:right; margin-left: 10px;">▸</span>
+                <!-- Size Submenu -->
+                <div id="submenu-size" class="submenu-container">
+                    <div class="size-menu-item" data-radius="0.125">1/4 inch</div>
+                    <div class="size-menu-item" data-radius="0.25">1/2 inch</div>
+                    <div class="size-menu-item" data-radius="0.375">3/4 inch</div>
+                    <div class="size-menu-item" data-radius="0.5">1 inch</div>
+                    <div class="size-menu-item" data-radius="0.75">1.5 inch</div>
+                    <div class="size-menu-item" data-radius="1.0">2 inch</div>
+                    <div class="size-menu-item" data-radius="1.25">2.5 inch</div>
+                    <div class="size-menu-item" data-radius="1.5">3 inch</div>
+                    <div class="size-menu-item" data-radius="1.75">3.5 inch</div>
+                    <div class="size-menu-item" data-radius="2.0">4 inch</div>
+                    <div class="size-menu-item" data-radius="2.5">5 inch</div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -722,23 +776,75 @@
         renderer.setPixelRatio(window.devicePixelRatio);
 
         let contextMenuActive = false;
-        const pipeSizeMenu = document.getElementById('pipe-size-menu');
+        const contextMenu = document.getElementById('context-menu');
+        const colorSub = document.getElementById('submenu-color');
+        const sizeSub = document.getElementById('submenu-size');
 
         renderer.domElement.addEventListener("contextmenu", e => {
             e.preventDefault();
             if (appMode === 'select' && selectedElements.length > 0) {
                 contextMenuActive = true;
-                pipeSizeMenu.style.display = 'block';
-                pipeSizeMenu.style.left = e.clientX + 'px';
-                pipeSizeMenu.style.top = e.clientY + 'px';
+                contextMenu.style.display = 'block';
+                contextMenu.style.left = e.clientX + 'px';
+                contextMenu.style.top = e.clientY + 'px';
+
+                // Hide tooltip when context menu opens
+                document.getElementById('tooltip').style.display = 'none';
+
+                // Resetting sub-menus display via javascript is no longer needed since we use CSS
+                colorSub.style.display = '';
+                sizeSub.style.display = '';
             }
         });
 
         window.addEventListener("pointerdown", e => {
-            if (contextMenuActive && e.button !== 2 && !pipeSizeMenu.contains(e.target)) {
-                pipeSizeMenu.style.display = 'none';
+            if (contextMenuActive && e.button !== 2 && !contextMenu.contains(e.target)) {
+                contextMenu.style.display = 'none';
                 contextMenuActive = false;
             }
+        });
+
+        document.querySelectorAll('.color-menu-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                currentPipeColor = e.target.dataset.color;
+                contextMenu.style.display = 'none';
+                contextMenuActive = false;
+
+                if (selectedElements.length > 0) {
+                    const processedGroups = new Set();
+                    selectedElements.forEach(sel => {
+                        sel.pipeGroup.children.forEach(child => {
+                            const cType = child.userData.type;
+                            if (sel.type === 'vertex' && cType === 'vertex' && child.userData.index === sel.index) {
+                                child.userData.color = currentPipeColor;
+                                processedGroups.add(sel.pipeGroup);
+                            }
+                            if (sel.type === 'edge' && cType === 'edge' && child.userData.startIndex === sel.startIndex) {
+                                child.userData.color = currentPipeColor;
+                                processedGroups.add(sel.pipeGroup);
+                            }
+                        });
+                    });
+
+                    processedGroups.forEach(group => {
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+                        group.children.forEach(child => disposePipeMesh(child));
+                        group.clear();
+                        const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, group.pipeRadius || currentPipeRadius, metaMap);
+                        while (newGroup.children.length > 0) {
+                            group.add(newGroup.children[0]);
+                        }
+                    });
+                    saveState();
+                    statusText.innerText = `Status: Pipe color updated.`;
+                }
+            });
         });
 
         document.querySelectorAll('.size-menu-item').forEach(item => {
@@ -747,7 +853,7 @@
                 e.preventDefault();
                 const newRadius = parseFloat(e.target.dataset.radius);
                 currentPipeRadius = newRadius;
-                pipeSizeMenu.style.display = 'none';
+                contextMenu.style.display = 'none';
                 contextMenuActive = false;
 
                 if (selectedElements.length > 0) {
@@ -763,12 +869,7 @@
                             if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
                         });
 
-                        group.children.forEach(child => {
-                            if (child.isGroup) {
-                                child.children.forEach(sub => { if (sub.geometry) sub.geometry.dispose(); if (sub.material) sub.material.dispose(); });
-                            }
-                            if (child.geometry) child.geometry.dispose();
-                        });
+                        group.children.forEach(child => disposePipeMesh(child));
                         group.clear();
 
                         const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, newRadius, metaMap);
@@ -1095,7 +1196,6 @@
                 const dirIn = new THREE.Vector3();
                 const dirOut = new THREE.Vector3();
 
-                // Automatically convert any angled corners into PVC elbows natively (not just 90 deg)
                 if (vFitting === 'joint' && i > 0 && i < points.length - 1) {
                     dirIn.subVectors(points[i], points[i - 1]).normalize();
                     dirOut.subVectors(points[i + 1], points[i]).normalize();
@@ -1112,6 +1212,15 @@
                         // Failsafe for end points forced to elbow
                         dirIn.set(1, 0, 0);
                         dirOut.set(0, 1, 0);
+                    }
+                }
+
+                if (vFitting === 'elbow') {
+                    const bSize = radius * 1.5;
+                    const d1 = i > 0 ? points[i].distanceTo(points[i - 1]) : Infinity;
+                    const d2 = i < points.length - 1 ? points[i].distanceTo(points[i + 1]) : Infinity;
+                    if (d1 < bSize || d2 < bSize) {
+                        vFitting = 'joint';
                     }
                 }
 
@@ -1284,20 +1393,31 @@
                         nextFitting = 'elbow';
                     }
 
+                    if (nextFitting === 'elbow') {
+                        const bSize = radius * 1.5;
+                        const nd1 = points[i + 1].distanceTo(points[i]);
+                        const nd2 = (i + 2 < points.length) ? points[i + 1].distanceTo(points[i + 2]) : Infinity;
+                        if (nd1 < bSize || nd2 < bSize) {
+                            nextFitting = 'joint';
+                        }
+                    }
+
                     let endOffset = 0;
                     if (nextFitting === 'elbow') endOffset = radius * 1.5;
 
-                    const activeDistance = Math.max(0.01, distance - startOffset - endOffset);
-                    const eColor = metaMap.edge[i]?.color || hexColor;
-                    const segment = new THREE.Mesh(edgeGeo, getPipeMaterial(eColor));
-                    segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset };
+                    const activeDistance = Math.max(0.001, distance - startOffset - endOffset);
+                    if (activeDistance > 0.001) {
+                        const eColor = metaMap.edge[i]?.color || hexColor;
+                        const segment = new THREE.Mesh(edgeGeo, getPipeMaterial(eColor));
+                        segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset };
 
-                    segment.scale.set(1, 1, activeDistance);
-                    const dir = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
-                    const centerPos = points[i].clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
-                    segment.position.copy(centerPos);
-                    segment.lookAt(points[i + 1]);
-                    group.add(segment);
+                        segment.scale.set(1, 1, activeDistance);
+                        const dir = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
+                        const centerPos = points[i].clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
+                        segment.position.copy(centerPos);
+                        segment.lookAt(points[i + 1]);
+                        group.add(segment);
+                    }
                 }
             }
             return group;
@@ -1431,7 +1551,7 @@
                 const intersects = raycaster.intersectObjects(hoverables, false);
 
                 const tooltip = document.getElementById('tooltip');
-                if (intersects.length > 0) {
+                if (intersects.length > 0 && !contextMenuActive) {
                     const obj = intersects[0].object;
                     const ud = obj.userData;
                     if (ud && ud.type) {
