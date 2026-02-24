@@ -338,8 +338,80 @@ export class InteractionManager {
         this.drawState.points = [];
         this.drawState.activePipe = null;
 
+        this.autoConnectPipes(); // Automatically construct duct joints based on intersecting routes
+
         this.store.statusText = 'Status: Pipe network placed. Draw a new segment.';
         if (this.stateManager) this.stateManager.saveState();
+    }
+
+    private autoConnectPipes() {
+        const nodeMap = new Map<string, { group: THREE.Group, index: number }[]>();
+
+        this.drawState.allPipes.forEach(group => {
+            const pts = (group as any).sourcePoints as THREE.Vector3[];
+            pts.forEach((pt, idx) => {
+                const key = `${Math.round(pt.x * 1000)},${Math.round(pt.y * 1000)},${Math.round(pt.z * 1000)}`;
+                if (!nodeMap.has(key)) nodeMap.set(key, []);
+                nodeMap.get(key)!.push({ group, index: idx });
+            });
+        });
+
+        const groupsToRebuild = new Set<THREE.Group>();
+
+        nodeMap.forEach((occupants) => {
+            let totalBranches = 0;
+            occupants.forEach(occ => {
+                const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
+                if (occ.index === 0 || occ.index === pts.length - 1) {
+                    totalBranches += 1;
+                } else {
+                    totalBranches += 2;
+                }
+            });
+
+            let autoFitting = 'joint';
+            if (totalBranches === 3) autoFitting = 'tee';
+            if (totalBranches >= 4) autoFitting = 'cross';
+
+            occupants.forEach((occ, i) => {
+                const metaMap = (occ.group as any).metaMap;
+                if (!metaMap) (occ.group as any).metaMap = { vertex: {}, edge: {} };
+                if (!metaMap.vertex[occ.index]) metaMap.vertex[occ.index] = {};
+
+                const currentFitting = metaMap.vertex[occ.index].fitting || 'joint';
+                const isManualOverride = ['valve', 'union', 'reducer', 'faucetSocket'].includes(currentFitting);
+
+                // For Tees and Crosses, only render the physical fitting on the FIRST occupant pipe 
+                // overlapping that exact spot, to prevent rendering multiple T-fittings inside each other
+                let assignedFitting = autoFitting;
+                if ((autoFitting === 'tee' || autoFitting === 'cross') && i > 0) {
+                    assignedFitting = 'none'; // Virtual invisible connection for subsequent intersecting pipes
+                }
+
+                if (!isManualOverride && currentFitting !== assignedFitting) {
+                    metaMap.vertex[occ.index].fitting = assignedFitting;
+                    groupsToRebuild.add(occ.group);
+                }
+            });
+        });
+
+        groupsToRebuild.forEach(group => {
+            const color = (group as any).materialColor;
+            const radius = (group as any).pipeRadius;
+            const metaMap = (group as any).metaMap;
+            const newGroup = createStraightPipeMesh((group as any).sourcePoints, color, radius, metaMap);
+
+            this.engine.scene.remove(group);
+            disposePipeMesh(group);
+
+            this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
+            this.engine.scene.add(newGroup);
+            this.drawState.allPipes.push(newGroup);
+
+            if (this.engine.transformControl.object === group) {
+                this.engine.transformControl.detach();
+            }
+        });
     }
 
     private onContextMenu(e: MouseEvent) {
@@ -1036,6 +1108,7 @@ export class InteractionManager {
                 this.selectedElements = [];
                 this.engine.transformControl.detach();
                 this.updateSelectionState();
+                this.autoConnectPipes(); // Automatically recalculate and restore joint topologies when pieces are removed
                 this.store.statusText = 'Status: Selected objects deleted / network cleaved.';
                 if (this.stateManager) this.stateManager.saveState();
                 return;
