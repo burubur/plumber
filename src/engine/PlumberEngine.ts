@@ -59,7 +59,7 @@ export class PlumberEngine {
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableDamping = true;
         this.controls.dampingFactor = 0.05;
-        this.controls.maxPolarAngle = Math.PI / 2; // don't go below ground
+        this.controls.maxPolarAngle = Math.PI - 0.01; // allow full vertical orbit; our wheel handler clamps phi internally
 
         // Custom Mouse mapping per PRD
         this.controls.mouseButtons = {
