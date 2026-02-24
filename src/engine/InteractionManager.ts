@@ -647,22 +647,39 @@ export class InteractionManager {
             let pt = this.getIntersectPoint(event);
             if (!pt) return;
 
-            let closestDist = 0.5;
+            // ── Screen-space snap to existing joints ─────────────────────────────────
+            // Project every joint to pixel space so elevated (non-zero Z) joints snap
+            // just as reliably as ground-level ones. A pure world-distance check fails
+            // when the projected plane and the joint are on different elevations.
+            const SNAP_PX = 28; // pixels
+            let closestScreenDist = SNAP_PX;
             let closestPt: THREE.Vector3 | null = null;
+
+            const halfW = this.engine.renderer.domElement.clientWidth / 2;
+            const halfH = this.engine.renderer.domElement.clientHeight / 2;
+            const proj = new THREE.Vector3();
+
             this.drawState.allPipes.forEach(p => {
                 p.children.forEach(c => {
                     if (c.userData.type === 'vertex') {
-                        const dist = pt!.distanceTo(c.position);
-                        if (dist < closestDist) {
-                            closestDist = dist;
-                            closestPt = c.position.clone();
+                        // Project the joint's world position to screen (NDC → pixels)
+                        proj.copy(c.position).project(this.engine.camera);
+                        const sx = (proj.x + 1) * halfW;
+                        const sy = (-proj.y + 1) * halfH;
+                        const dx = sx - event.clientX;
+                        const dy = sy - event.clientY;
+                        const screenDist = Math.sqrt(dx * dx + dy * dy);
+                        if (screenDist < closestScreenDist) {
+                            closestScreenDist = screenDist;
+                            closestPt = (c as THREE.Mesh).position.clone();
                         }
                     }
                 });
             });
+
             if (closestPt) {
                 pt = closestPt;
-                this.store.statusText = "Status: Snapped to existing node";
+                this.store.statusText = `Status: Snapped to joint (${(closestPt as THREE.Vector3).x.toFixed(1)}, ${(closestPt as THREE.Vector3).y.toFixed(1)}, ${(closestPt as THREE.Vector3).z.toFixed(1)})`;
             }
 
             this.lastIntersectPoint = pt.clone();
