@@ -109,6 +109,7 @@ export class PlumberEngine {
     private animate() {
         requestAnimationFrame(this.animate);
         this.controls.update();
+        if (this.interactionManager) this.interactionManager.update();
         this.renderer.render(this.scene, this.camera);
     }
 

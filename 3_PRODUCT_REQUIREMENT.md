@@ -122,6 +122,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. Utilizes specifically bound `THREE.GridHelper()` math preserving native infinite looping horizons safely.
 - **UI Overlay:** Excalidraw-like rounded corner styling dropping light shadows, grouping top tool actions compactly with SVG Lucide icon paths, scaling robust UI components responsive natively avoiding canvas interruptions.
 - **Cursor Feedback:** The cursor feels responsive providing dynamic context cues representing active bounds (crosshairs, pointers) natively.
+- **Selection State Feedback:** A selected object dynamically oscillates its opacity (blinking smoothly between 60% and 100%) to provide unambiguous visual distinction against the background and non-selected geometry.
 
 ## 6. Anatomy of Editor
 

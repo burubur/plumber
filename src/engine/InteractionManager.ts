@@ -35,6 +35,7 @@ export class InteractionManager {
     private sharedWireframeMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.3 });
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
+    private activeBlinkingMeshes: THREE.Mesh[] = [];
 
     private selectionBoxEl: HTMLElement | null = null;
     public stateManager!: StateManager;
@@ -150,8 +151,54 @@ export class InteractionManager {
         this.engine.controls.update();
     }
 
+    public update() {
+        if (this.activeBlinkingMeshes.length > 0) {
+            const time = Date.now();
+            const opacity = 0.6 + 0.4 * ((Math.sin(time / 150) + 1) / 2); // oscillates smoothly between 0.6 and 1.0
+
+            this.activeBlinkingMeshes.forEach(mesh => {
+                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                materials.forEach(mat => {
+                    const material = mat as THREE.Material;
+                    material.transparent = true;
+                    material.opacity = opacity;
+                });
+            });
+        }
+    }
+
     private updateSelectionState() {
         this.store.hasVertexSelected = this.selectedElements.some(el => el.type === 'vertex');
+
+        // Reset previously blinking meshes back to 1.0 opacity
+        this.activeBlinkingMeshes.forEach(mesh => {
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach(mat => {
+                const material = mat as THREE.Material;
+                material.opacity = 1.0;
+            });
+        });
+        this.activeBlinkingMeshes = [];
+
+        // Identify currently selected meshes for blinking
+        this.selectedElements.forEach(s => {
+            if (s.object && s.object instanceof THREE.Mesh) {
+                this.activeBlinkingMeshes.push(s.object);
+            } else if (s.pipeGroup) {
+                s.pipeGroup.children.forEach(child => {
+                    if (child.userData && child.userData.type === s.type) {
+                        if (s.type === 'vertex' && child.userData.index === s.index) {
+                            if (child instanceof THREE.Mesh) this.activeBlinkingMeshes.push(child);
+                            else if (child instanceof THREE.Group) { // like valves
+                                child.children.forEach(subC => { if (subC instanceof THREE.Mesh) this.activeBlinkingMeshes.push(subC); });
+                            }
+                        } else if (s.type === 'edge' && child.userData.startIndex === s.startIndex && child.userData.endIndex === s.endIndex) {
+                            if (child instanceof THREE.Mesh) this.activeBlinkingMeshes.push(child);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
