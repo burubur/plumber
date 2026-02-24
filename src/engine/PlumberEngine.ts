@@ -14,6 +14,10 @@ export class PlumberEngine {
     private resizeObserver!: ResizeObserver;
     private interactionManager!: InteractionManager;
 
+    public gridHorizontal!: THREE.GridHelper;
+    public gridVerticalXY!: THREE.GridHelper;
+    public gridVerticalYZ!: THREE.GridHelper;
+
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         this.initScene();
@@ -101,14 +105,43 @@ export class PlumberEngine {
     }
 
     private initHelper() {
-        const gridHelper = new THREE.GridHelper(50, 50, 0x94a3b8, 0xcbd5e1);
-        gridHelper.position.y = -0.01;
-        this.scene.add(gridHelper);
+        const size = 2000;
+        const divisions = 2000;
+
+        this.gridHorizontal = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        (this.gridHorizontal.material as THREE.Material).transparent = true;
+        (this.gridHorizontal.material as THREE.Material).opacity = 0.5;
+        this.scene.add(this.gridHorizontal);
+
+        this.gridVerticalXY = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        this.gridVerticalXY.rotation.x = Math.PI / 2;
+        (this.gridVerticalXY.material as THREE.Material).transparent = true;
+        (this.gridVerticalXY.material as THREE.Material).opacity = 0.08;
+        this.scene.add(this.gridVerticalXY);
+
+        this.gridVerticalYZ = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        this.gridVerticalYZ.rotation.z = Math.PI / 2;
+        (this.gridVerticalYZ.material as THREE.Material).transparent = true;
+        (this.gridVerticalYZ.material as THREE.Material).opacity = 0.08;
+        this.scene.add(this.gridVerticalYZ);
     }
 
     private animate() {
         requestAnimationFrame(this.animate);
         this.controls.update();
+
+        // Snap infinite grids mapping safely behind camera incrementally
+        if (this.gridHorizontal && this.camera) {
+            this.gridHorizontal.position.x = Math.round(this.camera.position.x);
+            this.gridHorizontal.position.z = Math.round(this.camera.position.z);
+
+            this.gridVerticalXY.position.x = Math.round(this.camera.position.x);
+            this.gridVerticalXY.position.y = Math.round(this.camera.position.y);
+
+            this.gridVerticalYZ.position.y = Math.round(this.camera.position.y);
+            this.gridVerticalYZ.position.z = Math.round(this.camera.position.z);
+        }
+
         if (this.interactionManager) this.interactionManager.update();
         this.renderer.render(this.scene, this.camera);
     }
