@@ -146,11 +146,13 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Guidelines**: Temporary, conditionally visible infinity-lines extending out from active nodes/axes precisely indicating alignment projections while drawing routes or translating.
 
 ### Shortcuts
+- **Cmd/Ctrl + A**: Select all non-hidden objects identically representing the current rendering view.
 - **Space**: Instantly activate the global 'Select' mode and exit any active drawing states.
 - **P, F**: Rapidly switch contextual placement or free-draw bindings natively.
 - **X, Y, Z**: Rapidly switch axis-locking bindings natively. If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis.
 - **M**: Trigger move/macro binding.
 - **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color.
+- **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space.
 - **O**: Reset the 3D camera view abruptly back to the absolute center of origin.
 
 ## 7. Competitor Landscape & Strategy

@@ -885,6 +885,38 @@ export class InteractionManager {
 
                 if (e.shiftKey) this.performRedo();
                 else this.performUndo();
+            } else if (e.key === 'a' || e.key === 'A') {
+                e.preventDefault();
+                this.store.appMode = 'select';
+                this.selectedElements = [];
+                const newlySelectedGroups = new Set<THREE.Object3D>();
+
+                this.buildStructures.forEach(struct => {
+                    this.selectedElements.push({ type: 'structure', object: struct });
+                    newlySelectedGroups.add(struct);
+                });
+
+                this.drawState.allPipes.forEach(group => {
+                    group.children.forEach((c: any) => {
+                        if (c.userData) {
+                            if (c.userData.type === 'vertex' && !c.userData.isWireframeVisual && c.visible) {
+                                this.selectedElements.push({ type: 'vertex', pipeGroup: group, index: c.userData.index, object: c });
+                                newlySelectedGroups.add(c);
+                            } else if (c.userData.type === 'edge' && !c.userData.isWireframeVisual && c.visible) {
+                                this.selectedElements.push({ type: 'edge', pipeGroup: group, startIndex: c.userData.startIndex, endIndex: c.userData.endIndex, object: c });
+                                newlySelectedGroups.add(c);
+                            }
+                        }
+                    });
+                });
+
+                if (newlySelectedGroups.size > 0) {
+                    const lastGroup = Array.from(newlySelectedGroups).pop();
+                    if (lastGroup) this.engine.transformControl.attach(lastGroup);
+                    this.store.statusText = `Status: Selected all ${newlySelectedGroups.size} object(s).`;
+                }
+                this.updateSelectionState();
+                return;
             } else if (e.key === 'y' || e.key === 'Y') {
                 e.preventDefault();
                 this.performRedo();
@@ -1037,6 +1069,13 @@ export class InteractionManager {
             } else if (e.key === 's' || e.key === 'S') {
                 this.engine.transformControl.setMode('scale');
                 this.store.statusText = 'Gizmo: Scale Mode (S)';
+            }
+        }
+
+        if (e.key === 'h' || e.key === 'H') {
+            if (this.engine.axesReferenceGroup) {
+                this.engine.axesReferenceGroup.visible = !this.engine.axesReferenceGroup.visible;
+                this.store.statusText = `Status: Reference Axes ${this.engine.axesReferenceGroup.visible ? 'Showed' : 'Hidden'}`;
             }
         }
 

@@ -18,6 +18,8 @@ export class PlumberEngine {
     public gridVerticalXY!: THREE.GridHelper;
     public gridVerticalYZ!: THREE.GridHelper;
 
+    public axesReferenceGroup!: THREE.Group;
+
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         this.initScene();
@@ -124,6 +126,32 @@ export class PlumberEngine {
         (this.gridVerticalYZ.material as THREE.Material).transparent = true;
         (this.gridVerticalYZ.material as THREE.Material).opacity = 0.08;
         this.scene.add(this.gridVerticalYZ);
+
+        // Core axes reference indicators logic
+        this.axesReferenceGroup = new THREE.Group();
+        this.axesReferenceGroup.add(new THREE.AxesHelper(10));
+        const createAxisLabel = (text: string, color: string, pos: THREE.Vector3) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = color;
+                ctx.font = 'bold 48px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, 32, 32);
+            }
+            const mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false });
+            const sprite = new THREE.Sprite(mat);
+            sprite.position.copy(pos);
+            sprite.scale.set(0.04, 0.04, 1);
+            return sprite;
+        };
+        this.axesReferenceGroup.add(createAxisLabel('X', '#ff4444', new THREE.Vector3(12, 0, 0)));
+        this.axesReferenceGroup.add(createAxisLabel('Y', '#44ff44', new THREE.Vector3(0, 12, 0)));
+        this.axesReferenceGroup.add(createAxisLabel('Z', '#4444ff', new THREE.Vector3(0, 0, 12)));
+        this.scene.add(this.axesReferenceGroup);
     }
 
     private animate() {
