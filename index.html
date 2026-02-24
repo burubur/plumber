@@ -599,19 +599,35 @@
 
                 // Immediately update any currently selected elements
                 if (appMode === 'select' && selectedElements.length > 0) {
+                    const processedGroups = new Set();
                     selectedElements.forEach(sel => {
                         sel.pipeGroup.children.forEach(child => {
                             const cType = child.userData.type;
                             if (sel.type === 'vertex' && cType === 'vertex' && child.userData.index === sel.index) {
                                 child.userData.color = currentPipeColor;
-                                child.material = getPipeMaterial(currentPipeColor);
+                                processedGroups.add(sel.pipeGroup);
                             }
                             if (sel.type === 'edge' && cType === 'edge' && child.userData.startIndex === sel.startIndex) {
                                 child.userData.color = currentPipeColor;
-                                child.material = getPipeMaterial(currentPipeColor);
+                                processedGroups.add(sel.pipeGroup);
                             }
                         });
                     });
+
+                    processedGroups.forEach(group => {
+                        const metaMap = { vertex: {}, edge: {} };
+                        group.children.forEach(c => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+                        group.children.forEach(child => disposePipeMesh(child));
+                        group.clear();
+                        const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, group.pipeRadius || currentPipeRadius, metaMap);
+                        while (newGroup.children.length > 0) {
+                            group.add(newGroup.children[0]);
+                        }
+                    });
+
                     saveState(); // Persist changes
                 }
             });
@@ -654,7 +670,7 @@
                             if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
                             if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
                         });
-                        group.children.forEach(child => { if (child.geometry) child.geometry.dispose(); });
+                        group.children.forEach(child => disposePipeMesh(child));
                         group.clear();
                         const newGroup = createStraightPipeMesh(group.sourcePoints, group.materialColor, group.pipeRadius || currentPipeRadius, metaMap);
                         while (newGroup.children.length > 0) {
@@ -1292,7 +1308,7 @@
             if (pipeObj.geometry) pipeObj.geometry.dispose();
             if (pipeObj.children) {
                 pipeObj.children.forEach(child => {
-                    if (child.geometry) child.geometry.dispose();
+                    disposePipeMesh(child);
                 });
             }
         }
