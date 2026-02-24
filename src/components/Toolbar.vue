@@ -60,11 +60,8 @@ function toggleViewMode() {
       @click="toggleViewMode"
       :title="`Toggle View Mode (W) — Currently: ${store.isWireframeMode ? 'Wireframe' : 'Object Mode'}`"
     >
-      <span class="view-mode-icon">
-        <Grid2x2 v-if="store.isWireframeMode" :size="15" />
-        <Box v-else :size="15" />
-      </span>
-      <span class="view-mode-label">{{ store.isWireframeMode ? 'Wireframe' : 'Object Mode' }}</span>
+      <Grid2x2 v-if="store.isWireframeMode" :size="16" />
+      <Box v-else :size="16" />
     </button>
   </div>
 </template>
@@ -125,21 +122,17 @@ function toggleViewMode() {
 
 /* ─── View Mode Badge ──────────────────────────────────────── */
 .view-mode-btn {
+    width: 36px;
+    height: 36px;
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 0 10px;
-    height: 30px;
+    justify-content: center;
     border-radius: 6px;
     border: 1.5px solid #d1d5db;
     background: #f9fafb;
     color: #374151;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
     cursor: pointer;
     transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
-    white-space: nowrap;
 }
 
 .view-mode-btn:hover {
@@ -159,10 +152,5 @@ function toggleViewMode() {
     background: #2d2d44;
     border-color: #818cf8;
     color: #c7d2fe;
-}
-
-.view-mode-icon {
-    display: flex;
-    align-items: center;
 }
 </style>
