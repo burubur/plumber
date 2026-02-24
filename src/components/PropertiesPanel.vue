@@ -16,10 +16,6 @@ const systems = [
   { color: '#3b82f6', name: 'Cold Water', title: 'Cold Water (Blue)' },
   { color: '#10b981', name: 'Sanitary Waste', title: 'Sanitary Waste (Green)' }
 ];
-
-const setFitting = (fittingType: string | null) => {
-    window.dispatchEvent(new CustomEvent('update-pipe-properties', { detail: { fitting: fittingType } }));
-};
 </script>
 
 <template>
@@ -71,21 +67,7 @@ const setFitting = (fittingType: string | null) => {
         </div>
     </div>
 
-    <div v-if="store.hasVertexSelected" class="divider"></div>
 
-    <div v-if="store.hasVertexSelected" class="fitting-panel">
-        <span class="systems-label">Fitting:</span>
-        <div class="fitting-buttons">
-            <button class="fitting-btn" @click="setFitting(null)">Clear</button>
-            <button class="fitting-btn" @click="setFitting('elbow')">Elbow</button>
-            <button class="fitting-btn" @click="setFitting('tee')">Tee</button>
-            <button class="fitting-btn" @click="setFitting('cross')">Cross</button>
-            <button class="fitting-btn" @click="setFitting('reducer')">Reducer</button>
-            <button class="fitting-btn" @click="setFitting('valve')">Valve</button>
-            <button class="fitting-btn" @click="setFitting('faucetSocket')">Faucet Socket</button>
-            <button class="fitting-btn" @click="setFitting('endCap')">End Cap</button>
-        </div>
-    </div>
   </div>
 </template>
 

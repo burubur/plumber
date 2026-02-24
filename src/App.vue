@@ -4,10 +4,12 @@ import Toolbar from './components/Toolbar.vue'
 import PropertiesPanel from './components/PropertiesPanel.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import StatusTooltip from './components/StatusTooltip.vue'
+import FittingsSidebar from './components/FittingsSidebar.vue'
 </script>
 
 <template>
   <Toolbar />
+  <FittingsSidebar />
   <PropertiesPanel />
   <ContextMenu />
   <StatusTooltip />
