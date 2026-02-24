@@ -232,8 +232,18 @@ export function createStraightPipeMesh(
         if (mesh) {
             mesh.position.copy(points[i]!);
             mesh.userData = { type: 'vertex', index: i, color: vColor, fitting: vFitting };
+            mesh.traverse((c: any) => { if (c.isMesh) c.userData.isStandardRender = true; });
             group.add(mesh);
         }
+
+        // Add explicit Point representation for wireframe dot rendering
+        const colorHex = (vFitting === 'joint' || vFitting === 'elbow' || vFitting === 'endCap') ? 0xff0000 : new THREE.Color(vColor).getHex();
+        const ptGeo = new THREE.BufferGeometry().setFromPoints([points[i]!]);
+        const ptMat = new THREE.PointsMaterial({ color: colorHex, size: Math.max(0.1, radius * 1.5), sizeAttenuation: true });
+        const ptMesh = new THREE.Points(ptGeo, ptMat);
+        ptMesh.userData = { type: 'vertex', index: i, color: vColor, fitting: vFitting, isWireframeVisual: true };
+        ptMesh.visible = false;
+        group.add(ptMesh);
 
         if (i < points.length - 1) {
             const distance = points[i]!.distanceTo(points[i + 1]!);
@@ -270,6 +280,7 @@ export function createStraightPipeMesh(
                 const eColor = metaMap.edge[i]?.color || hexColor;
                 const segment = new THREE.Mesh(edgeGeo, getPipeMaterial(eColor));
                 segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset };
+                segment.traverse((c: any) => { if (c.isMesh) c.userData.isStandardRender = true; });
 
                 segment.scale.set(1, 1, activeDistance);
                 const dir = new THREE.Vector3().subVectors(points[i + 1]!, points[i]!).normalize();
@@ -277,6 +288,14 @@ export function createStraightPipeMesh(
                 segment.position.copy(centerPos);
                 segment.lookAt(points[i + 1]!);
                 group.add(segment);
+
+                // Add explicit Line representation for wireframe pipe segment rendering
+                const lineGeo = new THREE.BufferGeometry().setFromPoints([points[i]!, points[i + 1]!]);
+                const lineMat = new THREE.LineBasicMaterial({ color: eColor });
+                const lineSeg = new THREE.Line(lineGeo, lineMat);
+                lineSeg.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset, isWireframeVisual: true };
+                lineSeg.visible = false;
+                group.add(lineSeg);
             }
         }
     }

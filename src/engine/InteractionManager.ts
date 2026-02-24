@@ -35,7 +35,7 @@ export class InteractionManager {
     private sharedWireframeMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.3 });
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
-    private activeBlinkingMeshes: THREE.Mesh[] = [];
+    private activeBlinkingMeshes: THREE.Object3D[] = [];
 
     private selectionBoxEl: HTMLElement | null = null;
     public stateManager!: StateManager;
@@ -157,11 +157,13 @@ export class InteractionManager {
             const opacity = 0.6 + 0.4 * ((Math.sin(time / 150) + 1) / 2); // oscillates smoothly between 0.6 and 1.0
 
             this.activeBlinkingMeshes.forEach(mesh => {
-                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-                materials.forEach(mat => {
+                const materials = Array.isArray((mesh as any).material) ? (mesh as any).material : [(mesh as any).material];
+                materials.forEach((mat: any) => {
                     const material = mat as THREE.Material;
-                    material.transparent = true;
-                    material.opacity = opacity;
+                    if (material) {
+                        material.transparent = true;
+                        material.opacity = opacity;
+                    }
                 });
             });
         }
@@ -172,28 +174,32 @@ export class InteractionManager {
 
         // Reset previously blinking meshes back to 1.0 opacity
         this.activeBlinkingMeshes.forEach(mesh => {
-            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            materials.forEach(mat => {
+            const materials = Array.isArray((mesh as any).material) ? (mesh as any).material : [(mesh as any).material];
+            materials.forEach((mat: any) => {
                 const material = mat as THREE.Material;
-                material.opacity = 1.0;
+                if (material) {
+                    material.opacity = 1.0;
+                }
             });
         });
         this.activeBlinkingMeshes = [];
 
         // Identify currently selected meshes for blinking
         this.selectedElements.forEach(s => {
-            if (s.object && s.object instanceof THREE.Mesh) {
+            if (s.object && (s.object instanceof THREE.Mesh || s.object instanceof THREE.Line || s.object instanceof THREE.Points)) {
                 this.activeBlinkingMeshes.push(s.object);
             } else if (s.pipeGroup) {
                 s.pipeGroup.children.forEach(child => {
                     if (child.userData && child.userData.type === s.type) {
                         if (s.type === 'vertex' && child.userData.index === s.index) {
-                            if (child instanceof THREE.Mesh) this.activeBlinkingMeshes.push(child);
-                            else if (child instanceof THREE.Group) { // like valves
-                                child.children.forEach(subC => { if (subC instanceof THREE.Mesh) this.activeBlinkingMeshes.push(subC); });
+                            if (child.visible) {
+                                if (child instanceof THREE.Mesh || child instanceof THREE.Points) this.activeBlinkingMeshes.push(child);
+                                else if (child instanceof THREE.Group) { // like valves
+                                    child.children.forEach(subC => { if (subC.visible && (subC instanceof THREE.Mesh || subC instanceof THREE.Points)) this.activeBlinkingMeshes.push(subC); });
+                                }
                             }
                         } else if (s.type === 'edge' && child.userData.startIndex === s.startIndex && child.userData.endIndex === s.endIndex) {
-                            if (child instanceof THREE.Mesh) this.activeBlinkingMeshes.push(child);
+                            if (child.visible && (child instanceof THREE.Mesh || child instanceof THREE.Line)) this.activeBlinkingMeshes.push(child);
                         }
                     }
                 });
@@ -1037,25 +1043,20 @@ export class InteractionManager {
         if (e.key === 'w' || e.key === 'W') {
             this.isWireframeMode = !this.isWireframeMode;
 
-            const applyWireframe = (mesh: THREE.Mesh) => {
-                if (!mesh.userData.originalMaterial) {
-                    mesh.userData.originalMaterial = mesh.material;
-                }
-                mesh.material = this.isWireframeMode ? this.sharedWireframeMaterial : mesh.userData.originalMaterial;
-            };
-
             this.engine.scene.traverse((child) => {
-                if (child instanceof THREE.Mesh) {
-                    // Only target pipes, fittings, nodes, and structures - skip UI and Gizmos
-                    if (child.userData && (child.userData.type === 'vertex' || child.userData.type === 'edge' || child.userData.isStructure || child.userData.type === 'valve')) {
-                        applyWireframe(child);
-                    } else if (child.parent && child.parent.userData && child.parent.userData.type === 'valve') {
-                        // Special check for valve sub-components (wheel/body)
-                        applyWireframe(child);
+                if (child.userData) {
+                    if (child.userData.isWireframeVisual) {
+                        child.visible = this.isWireframeMode;
+                    } else if (child.userData.isStandardRender) {
+                        child.visible = !this.isWireframeMode;
+                    } else if ((child.userData.type === 'structure' || child.userData.isStructure) && child instanceof THREE.Mesh) {
+                        if (!child.userData.originalMaterial) child.userData.originalMaterial = child.material;
+                        child.material = this.isWireframeMode ? this.sharedWireframeMaterial : child.userData.originalMaterial;
                     }
                 }
             });
-            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe (Optimized)' : 'Solid Render'}`;
+            this.updateSelectionState(); // refresh active blinking to toggle visuals
+            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe (Lines/Dots)' : 'Solid Render'}`;
         }
 
         if (e.key === 'o' || e.key === 'O') {
