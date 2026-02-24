@@ -138,7 +138,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Right Press & Hold & Move**: Pan the camera across the active visual plane smoothly.
 - **Middle Mouse Click**: Pivot the camera view or re-orient focus around a targeted specific node.
 - **Middle Mouse Press & Hold & Move**: Orbit / Rotate the active 3D camera around the central target natively avoiding Left-Button collision.
-- **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene.
+- **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene, utilizing the precise location of the mouse cursor as the physical focal zoom center rather than sliding broadly into the middle of the render window.
 
 ### Space View
 - **Infinite-Alike Horizontal Grid**: A visual foundational base mapped safely preserving mathematical bounds spanning toward the horizon dynamically.

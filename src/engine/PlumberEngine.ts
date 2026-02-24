@@ -67,6 +67,51 @@ export class PlumberEngine {
             RIGHT: THREE.MOUSE.PAN // Pan
         };
 
+        this.controls.enableZoom = false; // Disable native zoom to strictly enforce Zoom-to-Cursor mathematically
+
+        this.renderer.domElement.addEventListener('wheel', (event: WheelEvent) => {
+            event.preventDefault();
+
+            const rect = this.canvas.getBoundingClientRect();
+            const mouse = new THREE.Vector2(
+                ((event.clientX - rect.left) / rect.width) * 2 - 1,
+                -((event.clientY - rect.top) / rect.height) * 2 + 1
+            );
+
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, this.camera);
+
+            const plane = new THREE.Plane();
+            // Create a plane facing the camera, passing through the current orbit target
+            const planeNormal = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize();
+            plane.setFromNormalAndCoplanarPoint(planeNormal, this.controls.target);
+
+            const targetPos = new THREE.Vector3();
+            raycaster.ray.intersectPlane(plane, targetPos);
+
+            if (targetPos) {
+                const zoomFactor = event.deltaY > 0 ? 1.15 : 0.85; // 15% scaling per tick
+
+                const currentDist = this.camera.position.distanceTo(this.controls.target);
+                const nextDist = currentDist * zoomFactor;
+
+                // Prevent extreme zooming clipping bounds
+                if (nextDist < 0.5 || nextDist > 2000) return;
+
+                // Vector from the hovered intersect back to camera and target
+                const camOffset = this.camera.position.clone().sub(targetPos);
+                const targetOffset = this.controls.target.clone().sub(targetPos);
+
+                camOffset.multiplyScalar(zoomFactor);
+                targetOffset.multiplyScalar(zoomFactor);
+
+                this.camera.position.copy(targetPos).add(camOffset);
+                this.controls.target.copy(targetPos).add(targetOffset);
+
+                this.controls.update();
+            }
+        }, { passive: false });
+
         this.transformControl = new TransformControls(this.camera, this.renderer.domElement);
         this.transformControl.addEventListener('dragging-changed', (event: any) => {
             this.controls.enabled = !event.value;
