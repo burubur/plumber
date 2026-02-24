@@ -629,19 +629,28 @@ export class InteractionManager {
                         }];
                         this.engine.transformControl.attach(hitObj);
                     } else {
-                        const group = hitObj.parent as THREE.Group;
-                        const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
+                        let targetGroup: THREE.Group = hitObj.parent as THREE.Group;
+                        {
+                            let cursor: THREE.Object3D | null = hitObj;
+                            while (cursor) {
+                                if (cursor instanceof THREE.Group && this.drawState.allPipes.includes(cursor as THREE.Group)) {
+                                    targetGroup = cursor;
+                                    break;
+                                }
+                                cursor = cursor.parent;
+                            }
+                        }
 
                         if (!this.selectedElements.some(e => 'pipeGroup' in e && e.pipeGroup === targetGroup)) {
                             this.selectedElements = [];
                             targetGroup.children.forEach(child => {
-                                if (child.userData && child.userData.type) {
+                                if (child.userData?.type && !child.userData?.isWireframeVisual) {
                                     this.selectedElements.push({
                                         pipeGroup: targetGroup,
                                         type: child.userData.type,
                                         index: child.userData.index,
                                         startIndex: child.userData.startIndex,
-                                        endIndex: child.userData.endIndex
+                                        endIndex: child.userData.endIndex,
                                     });
                                 }
                             });
@@ -687,28 +696,67 @@ export class InteractionManager {
                     this.engine.transformControl.detach();
                 }
 
-                const group = hitObj.parent as THREE.Group;
-                const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
+                // Walk up the scene hierarchy from the hit object until we land on
+                // the pipe group (i.e. a Group registered in allPipes).
+                let targetGroup: THREE.Group = hitObj.parent as THREE.Group;
+                {
+                    let cursor: THREE.Object3D | null = hitObj;
+                    while (cursor) {
+                        if (cursor instanceof THREE.Group && this.drawState.allPipes.includes(cursor as THREE.Group)) {
+                            targetGroup = cursor;
+                            break;
+                        }
+                        cursor = cursor.parent;
+                    }
+                }
 
-                if (isDoubleClick && hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) {
-                    this.selectedElements.push({
-                        pipeGroup: targetGroup,
-                        type: hitObj.parent.userData.type,
-                        index: hitObj.parent.userData.index,
-                        startIndex: hitObj.parent.userData.startIndex,
-                        endIndex: hitObj.parent.userData.endIndex
-                    });
-                    this.engine.transformControl.attach(hitObj.parent);
-                    this.store.statusText = `Status: Sub-Element Selected (Edit Mode).`;
+                if (isDoubleClick) {
+                    // Walk up from the raycast hit until we find the direct child of targetGroup
+                    // that carries the sub-element userData (type: 'vertex' | 'edge').
+                    // This handles all geometry layouts:
+                    //   • hitObj IS the direct child (edge cylinder, invisible joint sphere)
+                    //   • hitObj is a grandchild inside a fitting Group (valve, tee sub-mesh, etc.)
+                    let subEl: THREE.Object3D | null = hitObj;
+                    while (subEl && subEl.parent !== targetGroup) {
+                        subEl = subEl.parent;
+                    }
+
+                    if (subEl && (subEl.userData?.type === 'vertex' || subEl.userData?.type === 'edge') && !subEl.userData?.isWireframeVisual) {
+                        this.selectedElements.push({
+                            pipeGroup: targetGroup,
+                            type: subEl.userData.type,
+                            index: subEl.userData.index,
+                            startIndex: subEl.userData.startIndex,
+                            endIndex: subEl.userData.endIndex,
+                            object: subEl instanceof THREE.Mesh || subEl instanceof THREE.Points ? subEl : undefined,
+                        });
+                        this.engine.transformControl.attach(subEl);
+                        this.store.statusText = `Status: Edit Mode — ${subEl.userData.type === 'vertex' ? `Joint #${subEl.userData.index}` : `Segment ${subEl.userData.startIndex}→${subEl.userData.endIndex}`} selected.`;
+                    } else {
+                        // Fallback: double-click on unrecognised geometry → select whole group
+                        targetGroup.children.forEach(child => {
+                            if (child.userData?.type && !child.userData?.isWireframeVisual) {
+                                this.selectedElements.push({
+                                    pipeGroup: targetGroup,
+                                    type: child.userData.type,
+                                    index: child.userData.index,
+                                    startIndex: child.userData.startIndex,
+                                    endIndex: child.userData.endIndex,
+                                });
+                            }
+                        });
+                        this.engine.transformControl.attach(targetGroup);
+                        this.store.statusText = `Status: Object Selected.`;
+                    }
                 } else {
                     targetGroup.children.forEach(child => {
-                        if (child.userData && child.userData.type) {
+                        if (child.userData?.type && !child.userData?.isWireframeVisual) {
                             this.selectedElements.push({
                                 pipeGroup: targetGroup,
                                 type: child.userData.type,
                                 index: child.userData.index,
                                 startIndex: child.userData.startIndex,
-                                endIndex: child.userData.endIndex
+                                endIndex: child.userData.endIndex,
                             });
                         }
                     });
