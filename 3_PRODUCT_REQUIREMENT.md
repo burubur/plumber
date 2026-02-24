@@ -131,7 +131,9 @@ To effortlessly build structural plumbing networks, generating elements relies o
 2. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters, selecting mechanical fittings, or changing system colors).
 3. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, dimension inputs, and step-by-step guidance based on active states.
 
-### Mouse & Keypad Behavior
+### Mouse & Trackpad Behavior
+The application precisely mirrors Blender's trackpad and mouse navigation ergonomics on macOS:
+
 - **Left Click**: Select an object (pipe, vertex, structure) or stamp a point in coordinate space while drawing.
 - **Left Press & Hold & Move**: Drag to create a multi-element selection bounding box, or carefully translate/stretch a target object via gizmos. **Crucially, Left-Dragging explicitly does not trigger orbital camera movements** to prevent interrupting active object interactions or drawing flows natively.
 - **Right Click**: Open contextual actions on selected elements, or forcefully cancel out of current drawing paths.
@@ -139,6 +141,11 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Middle Mouse Click**: Pivot the camera view or re-orient focus around a targeted specific node.
 - **Middle Mouse Press & Hold & Move**: Orbit / Rotate the active 3D camera around the central target natively avoiding Left-Button collision.
 - **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene, utilizing the precise location of the mouse cursor as the physical focal zoom center rather than sliding broadly into the middle of the render window.
+
+**Trackpad Gestures (macOS — Blender-identical):**
+- **Two-Finger Swipe** (no modifier): Orbit / rotate the camera around the active pivot target, mirroring Blender's default two-finger trackpad orbit.
+- **Pinch In / Out**: Zoom toward the mouse cursor position precisely (equivalent to scroll wheel zoom).
+- **Shift + Two-Finger Swipe**: Pan the camera laterally across the horizontal and vertical canvas planes (equivalent to Blender's Shift + Middle Mouse drag).
 
 ### Space View
 - **Infinite-Alike Horizontal Grid**: A visual foundational base mapped safely preserving mathematical bounds spanning toward the horizon dynamically.

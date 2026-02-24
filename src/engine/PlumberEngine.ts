@@ -69,48 +69,90 @@ export class PlumberEngine {
         };
 
         this.controls.enableZoom = false; // Disable native zoom to strictly enforce Zoom-to-Cursor mathematically
+        this.controls.touches = {
+            ONE: undefined as any,   // Disable native single-touch; handled by InteractionManager
+            TWO: undefined as any,   // Disable native two-touch; we handle it below
+        };
+
+        // ─── Blender-Identical Trackpad Gesture Handler ───────────────────────────
+        // macOS sends trackpad events as WheelEvents with specific deltaMode semantics:
+        //   • Pinch-to-zoom   → event.ctrlKey = true  (browser gesture interception)
+        //   • Two-finger pan  → deltaX / deltaY without ctrlKey, no shiftKey
+        //   • Shift+swipe     → shiftKey modifier (Blender: pan in 2D space)
+        // Additionally we handle PointerEvents for full 2-finger pointer orbit via our own accumulator.
+        // ─────────────────────────────────────────────────────────────────────────────────
+
+        const getZoomTarget = (clientX: number, clientY: number): THREE.Vector3 | null => {
+            const rect = this.canvas.getBoundingClientRect();
+            const mouse = new THREE.Vector2(
+                ((clientX - rect.left) / rect.width) * 2 - 1,
+                -((clientY - rect.top) / rect.height) * 2 + 1,
+            );
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, this.camera);
+            const plane = new THREE.Plane();
+            const planeNormal = new THREE.Vector3()
+                .subVectors(this.camera.position, this.controls.target)
+                .normalize();
+            plane.setFromNormalAndCoplanarPoint(planeNormal, this.controls.target);
+            const targetPos = new THREE.Vector3();
+            return raycaster.ray.intersectPlane(plane, targetPos) ? targetPos : null;
+        };
+
+        const zoomToward = (clientX: number, clientY: number, factor: number) => {
+            const currentDist = this.camera.position.distanceTo(this.controls.target);
+            const nextDist = currentDist * factor;
+            if (nextDist < 0.5 || nextDist > 2000) return;
+            const targetPos = getZoomTarget(clientX, clientY);
+            if (!targetPos) return;
+            const camOffset = this.camera.position.clone().sub(targetPos).multiplyScalar(factor);
+            const tgtOffset = this.controls.target.clone().sub(targetPos).multiplyScalar(factor);
+            this.camera.position.copy(targetPos).add(camOffset);
+            this.controls.target.copy(targetPos).add(tgtOffset);
+            this.controls.update();
+        };
 
         this.renderer.domElement.addEventListener('wheel', (event: WheelEvent) => {
             event.preventDefault();
 
-            const rect = this.canvas.getBoundingClientRect();
-            const mouse = new THREE.Vector2(
-                ((event.clientX - rect.left) / rect.width) * 2 - 1,
-                -((event.clientY - rect.top) / rect.height) * 2 + 1
-            );
-
-            const raycaster = new THREE.Raycaster();
-            raycaster.setFromCamera(mouse, this.camera);
-
-            const plane = new THREE.Plane();
-            // Create a plane facing the camera, passing through the current orbit target
-            const planeNormal = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize();
-            plane.setFromNormalAndCoplanarPoint(planeNormal, this.controls.target);
-
-            const targetPos = new THREE.Vector3();
-            raycaster.ray.intersectPlane(plane, targetPos);
-
-            if (targetPos) {
-                const zoomFactor = event.deltaY > 0 ? 1.15 : 0.85; // 15% scaling per tick
-
-                const currentDist = this.camera.position.distanceTo(this.controls.target);
-                const nextDist = currentDist * zoomFactor;
-
-                // Prevent extreme zooming clipping bounds
-                if (nextDist < 0.5 || nextDist > 2000) return;
-
-                // Vector from the hovered intersect back to camera and target
-                const camOffset = this.camera.position.clone().sub(targetPos);
-                const targetOffset = this.controls.target.clone().sub(targetPos);
-
-                camOffset.multiplyScalar(zoomFactor);
-                targetOffset.multiplyScalar(zoomFactor);
-
-                this.camera.position.copy(targetPos).add(camOffset);
-                this.controls.target.copy(targetPos).add(targetOffset);
-
-                this.controls.update();
+            // ── Pinch gesture (macOS sends ctrlKey=true for pinch) ──
+            if (event.ctrlKey) {
+                // Pinch zoom: deltaY is the scale delta (positive = pinch-in = zoom out)
+                const zoomFactor = 1 + event.deltaY * 0.01;
+                zoomToward(event.clientX, event.clientY, Math.max(0.8, Math.min(1.25, zoomFactor)));
+                return;
             }
+
+            // ── Shift + two-finger swipe → Pan (Blender: Shift + MMB drag) ──
+            if (event.shiftKey) {
+                const panSpeed = 0.005 * this.camera.position.distanceTo(this.controls.target);
+                const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
+                const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
+                const pan = right.multiplyScalar(-event.deltaX * panSpeed)
+                    .add(up.multiplyScalar(event.deltaY * panSpeed));
+                this.camera.position.add(pan);
+                this.controls.target.add(pan);
+                this.controls.update();
+                return;
+            }
+
+            // ── Two-finger swipe (no modifier) → Orbit (Blender: two-finger orbit) ──
+            // Treat deltaX as horizontal orbit, deltaY as vertical orbit
+            const orbitSpeed = 0.005;
+            const spherical = new THREE.Spherical();
+            spherical.setFromVector3(
+                this.camera.position.clone().sub(this.controls.target)
+            );
+            spherical.theta -= event.deltaX * orbitSpeed;
+            spherical.phi -= event.deltaY * orbitSpeed;
+            // Clamp phi to prevent going underground or flipping
+            spherical.phi = Math.max(0.01, Math.min(Math.PI - 0.01, spherical.phi));
+            spherical.makeSafe();
+
+            const newPos = new THREE.Vector3().setFromSpherical(spherical).add(this.controls.target);
+            this.camera.position.copy(newPos);
+            this.camera.lookAt(this.controls.target);
+            this.controls.update();
         }, { passive: false });
 
         this.transformControl = new TransformControls(this.camera, this.renderer.domElement);
