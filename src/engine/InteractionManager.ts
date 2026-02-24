@@ -652,6 +652,8 @@ export class InteractionManager {
                     });
                     this.engine.transformControl.attach(hitObj);
                     this.updateSelectionState();
+                    // Pivot orbit to the clicked point so subsequent swipes orbit around it
+                    this.engine.pivotTo(intersects[0]!.point);
                     return;
                 }
 
@@ -690,6 +692,14 @@ export class InteractionManager {
                 }
 
                 this.updateSelectionState();
+
+                // Pivot orbit to the selected group's world centre so swipe orbits it
+                {
+                    const box = new THREE.Box3().setFromObject(targetGroup);
+                    const centre = new THREE.Vector3();
+                    box.getCenter(centre);
+                    this.engine.pivotTo(centre);
+                }
             } else if (!this.justDraggedGizmo) {
                 if (!event.shiftKey) {
                     this.selectedElements = [];

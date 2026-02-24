@@ -20,6 +20,16 @@ export class PlumberEngine {
 
     public axesReferenceGroup!: THREE.Group;
 
+    // ── Smooth pivot animation ───────────────────────────────────────────────────
+    // When the user clicks an object, the orbit pivot glides from its current
+    // position to the new target over several frames using exponential decay.
+    private _pivotTarget: THREE.Vector3 | null = null;
+    private readonly _PIVOT_SPEED = 0.14; // fraction of remaining distance per frame
+
+    public pivotTo(worldPoint: THREE.Vector3) {
+        this._pivotTarget = worldPoint.clone();
+    }
+
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         this.initScene();
@@ -462,6 +472,22 @@ export class PlumberEngine {
 
     private animate() {
         requestAnimationFrame(this.animate);
+
+        // ── Smooth pivot lerp ─────────────────────────────────────────────────
+        if (this._pivotTarget) {
+            const dist = this.controls.target.distanceTo(this._pivotTarget);
+            if (dist < 0.001) {
+                this.controls.target.copy(this._pivotTarget);
+                this._pivotTarget = null;
+            } else {
+                // Exponential decay: move a fixed fraction of the remaining gap each frame.
+                // The camera position must translate by the same delta so the view doesn't jump.
+                const delta = this._pivotTarget.clone().sub(this.controls.target).multiplyScalar(this._PIVOT_SPEED);
+                this.controls.target.add(delta);
+                this.camera.position.add(delta);
+            }
+        }
+
         this.controls.update();
 
         // Update shader grid uniforms so fade origin follows the camera
