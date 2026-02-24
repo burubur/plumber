@@ -1,13 +1,5 @@
-# PLUMBER
+# Vue 3 + TypeScript + Vite
 
-Plumber is a ruby program as Sketchup extention to create a plumbing system in a model.
-It works simply by converting a line into a pipe with a certain diameter and slope.
-the pipe is adjusttable once created.
+This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
 
-## Prerequisite
-
-- Sketchup 2021 or higher
-
-## Installation
-
-- Open sketchup web
+Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).

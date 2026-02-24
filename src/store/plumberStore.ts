@@ -1,0 +1,45 @@
+import { defineStore } from 'pinia';
+import * as THREE from 'three';
+
+export const usePlumberStore = defineStore('plumber', {
+    state: () => ({
+        appMode: 'draw', // 'draw', 'select', 'guide'
+        currentPipeRadius: 0.25,
+        currentPipeColor: '#ef4444', // Hot Water
+        isDrawing: false,
+        isBoxSelecting: false,
+        contextMenuActive: false,
+
+        // UI state
+        hiddenSystems: new Set<string>(),
+
+        // Status text
+        statusText: 'Status: Ready. Draw a pipe.',
+
+        // Simple arrays/objects that don't need deep reactivity can be kept out of state, 
+        // or stored as opaque objects if needed by the UI. For performance with Three.js objects,
+        // we often store them outside Pinia or mark them as shallowRef if needed.
+    }),
+    actions: {
+        setAppMode(mode: 'draw' | 'select' | 'guide') {
+            this.appMode = mode;
+
+            if (mode === 'draw') this.statusText = 'Status: Draw Mode. Click to set start point.';
+            if (mode === 'select') this.statusText = 'Status: Select Mode. Click a pipe or drag to box select.';
+            if (mode === 'guide') this.statusText = 'Status: Guide Mode. Click to place a guide point.';
+        },
+        setPipeRadius(radius: number) {
+            this.currentPipeRadius = radius;
+        },
+        setPipeColor(color: string) {
+            this.currentPipeColor = color;
+        },
+        toggleSystemVisibility(colorHex: string) {
+            if (this.hiddenSystems.has(colorHex)) {
+                this.hiddenSystems.delete(colorHex);
+            } else {
+                this.hiddenSystems.add(colorHex);
+            }
+        }
+    }
+});
