@@ -1,5 +1,4 @@
 import { defineStore } from 'pinia';
-import * as THREE from 'three';
 
 export const usePlumberStore = defineStore('plumber', {
     state: () => ({
@@ -9,8 +8,14 @@ export const usePlumberStore = defineStore('plumber', {
         isDrawing: false,
         isBoxSelecting: false,
         contextMenuActive: false,
+        contextMenuPosition: { x: 0, y: 0 },
+        tooltipVisible: false,
+        tooltipPosition: { x: 0, y: 0 },
+        tooltipText: '',
 
         // UI state
+        activeAxis: 'x' as 'x' | 'y' | 'z' | 'f',
+        lengthBuffer: '',
         hiddenSystems: new Set<string>(),
 
         // Status text
@@ -40,6 +45,12 @@ export const usePlumberStore = defineStore('plumber', {
             } else {
                 this.hiddenSystems.add(colorHex);
             }
+        },
+        setActiveAxis(axis: 'x' | 'y' | 'z' | 'f') {
+            this.activeAxis = axis;
+        },
+        centerView() {
+            // Placeholder: Center camera via Engine later
         }
     }
 });

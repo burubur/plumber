@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import CanvasRenderer from './components/CanvasRenderer.vue'
 import Toolbar from './components/Toolbar.vue'
+import PropertiesPanel from './components/PropertiesPanel.vue'
+import ContextMenu from './components/ContextMenu.vue'
+import StatusTooltip from './components/StatusTooltip.vue'
 </script>
 
 <template>
   <Toolbar />
+  <PropertiesPanel />
+  <ContextMenu />
+  <StatusTooltip />
   <CanvasRenderer />
 </template>
 
