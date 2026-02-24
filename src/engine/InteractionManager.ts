@@ -497,7 +497,10 @@ export class InteractionManager {
 
             if (event.button !== 0) return;
 
-            const pt = this.getIntersectPoint(event);
+            // Prefer the snap-resolved point from the last pointer move.
+            // getIntersectPoint recomputes from the click event with no snap logic,
+            // which would give a slightly different position and break autoConnectPipes.
+            const pt = this.lastIntersectPoint?.clone() ?? this.getIntersectPoint(event);
             if (!pt) return;
 
             if (this.drawState.points.length === 0) {
