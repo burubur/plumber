@@ -173,21 +173,30 @@ export class PlumberEngine {
                 return;
             }
 
-            // ── Two-finger swipe (no modifier) → Orbit (Blender: two-finger orbit) ──
-            // Treat deltaX as horizontal orbit, deltaY as vertical orbit
+            // ── Two-finger swipe (no modifier) → Trackball Orbit ──
+            // True trackball: rotation axis is derived from the swipe direction on screen,
+            // the camera's up vector rotates with the motion → no fixed pole, no flipping.
             const orbitSpeed = 0.005;
-            const spherical = new THREE.Spherical();
-            spherical.setFromVector3(
-                this.camera.position.clone().sub(this.controls.target)
-            );
-            spherical.theta -= event.deltaX * orbitSpeed;
-            spherical.phi -= event.deltaY * orbitSpeed;
-            // Clamp phi to prevent going underground or flipping
-            spherical.phi = Math.max(0.01, Math.min(Math.PI - 0.01, spherical.phi));
-            spherical.makeSafe();
+            const offset = this.camera.position.clone().sub(this.controls.target);
 
-            const newPos = new THREE.Vector3().setFromSpherical(spherical).add(this.controls.target);
-            this.camera.position.copy(newPos);
+            // Camera's own right and up axes in world space
+            const camRight = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).normalize();
+            const camUp = this.camera.up.clone().normalize();
+
+            // Horizontal swipe → rotate around camera's current up axis
+            const quatH = new THREE.Quaternion().setFromAxisAngle(camUp, -event.deltaX * orbitSpeed);
+            // Vertical swipe → rotate around camera's current right axis
+            const quatV = new THREE.Quaternion().setFromAxisAngle(camRight, -event.deltaY * orbitSpeed);
+
+            // Combine: apply horizontal first, then vertical
+            const quat = quatH.multiply(quatV);
+
+            // Rotate the offset (camera position relative to target)
+            offset.applyQuaternion(quat);
+            // Rotate camera.up so the horizon stays intact as camera rolls
+            this.camera.up.applyQuaternion(quat);
+
+            this.camera.position.copy(this.controls.target).add(offset);
             this.camera.lookAt(this.controls.target);
             this.controls.update();
         }, { passive: false });

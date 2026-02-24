@@ -143,7 +143,7 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene, utilizing the precise location of the mouse cursor as the physical focal zoom center rather than sliding broadly into the middle of the render window.
 
 **Trackpad Gestures (macOS — Blender-identical):**
-- **Two-Finger Swipe** (no modifier): Orbit / rotate the camera around the active pivot target, mirroring Blender's default two-finger trackpad orbit.
+- **Two-Finger Swipe** (no modifier): **Trackball Orbit** — freely rotates the camera around the active pivot target in any direction, with no fixed world "up" pole. The camera's own up vector rotates with the motion, enabling full 360° movement in all directions without locking or flipping. Horizontal swipe rotates around the camera's current up axis; vertical swipe rotates around the camera's current right axis.
 - **Pinch In / Out**: Zoom toward the mouse cursor position precisely (equivalent to scroll wheel zoom).
 - **Shift + Two-Finger Swipe**: Pan the camera laterally across the horizontal and vertical canvas planes (equivalent to Blender's Shift + Middle Mouse drag).
 - **Cmd + Two-Finger Swipe**: **Lookaround Mode** — the camera position stays completely frozen in space while only the view direction rotates in-place (FPS first-person look). Horizontal swipe sweeps the view left/right around the world Z-up axis; vertical swipe tilts the view up/down around the camera's own right axis. Useful for surveying the scene from a fixed vantage point without moving through space.
