@@ -368,6 +368,7 @@ export class InteractionManager {
     }
 
     private autoConnectPipes() {
+        // Build a spatial map: quantised position key → list of (group, vertexIndex) occupants
         const nodeMap = new Map<string, { group: THREE.Group, index: number }[]>();
 
         this.drawState.allPipes.forEach(group => {
@@ -382,19 +383,52 @@ export class InteractionManager {
         const groupsToRebuild = new Set<THREE.Group>();
 
         nodeMap.forEach((occupants) => {
+            // Count how many pipe-branches arrive at this node
             let totalBranches = 0;
             occupants.forEach(occ => {
                 const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
-                if (occ.index === 0 || occ.index === pts.length - 1) {
-                    totalBranches += 1;
-                } else {
-                    totalBranches += 2;
-                }
+                totalBranches += (occ.index === 0 || occ.index === pts.length - 1) ? 1 : 2;
             });
 
+            // Helper: direction AWAY from the junction along an occupant's pipe
+            const awayDir = (occ: { group: THREE.Group, index: number }): THREE.Vector3 => {
+                const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
+                if (occ.index === 0 && pts.length > 1) {
+                    return new THREE.Vector3().subVectors(pts[1]!, pts[0]!).normalize();
+                } else if (occ.index === pts.length - 1 && pts.length > 1) {
+                    return new THREE.Vector3().subVectors(pts[pts.length - 2]!, pts[pts.length - 1]!).normalize();
+                }
+                // Mid-vertex: average of both outgoing directions (shouldn't appear in 2-branch cross)
+                const d1 = new THREE.Vector3().subVectors(pts[occ.index - 1]!, pts[occ.index]!).normalize();
+                const d2 = new THREE.Vector3().subVectors(pts[occ.index + 1]!, pts[occ.index]!).normalize();
+                return d1.add(d2).normalize();
+            };
+
+            // Determine fitting type
             let autoFitting = 'joint';
-            if (totalBranches === 3) autoFitting = 'tee';
-            if (totalBranches >= 4) autoFitting = 'cross';
+
+            if (totalBranches <= 1) {
+                autoFitting = 'endCap'; // isolated terminal
+            } else if (totalBranches === 2) {
+                // Two separate pipe ends meeting — straight or elbow?
+                // If both occupants are end-vertices, compute the angle between their pipes.
+                const endOccs = occupants.filter(occ => {
+                    const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
+                    return occ.index === 0 || occ.index === pts.length - 1;
+                });
+                if (endOccs.length === 2) {
+                    const dir0 = awayDir(endOccs[0]!);
+                    const dir1 = awayDir(endOccs[1]!);
+                    // Anti-parallel (dot ≈ -1) → straight through; otherwise → elbow
+                    if (dir0.dot(dir1) > -0.98) {
+                        autoFitting = 'elbow';
+                    }
+                }
+            } else if (totalBranches === 3) {
+                autoFitting = 'tee';
+            } else {
+                autoFitting = 'cross';
+            }
 
             occupants.forEach((occ, i) => {
                 const metaMap = (occ.group as any).metaMap;
@@ -404,15 +438,37 @@ export class InteractionManager {
                 const currentFitting = metaMap.vertex[occ.index].fitting || 'joint';
                 const isManualOverride = ['valve', 'union', 'reducer', 'faucetSocket'].includes(currentFitting);
 
-                // For Tees and Crosses, only render the physical fitting on the FIRST occupant pipe 
-                // overlapping that exact spot, to prevent rendering multiple T-fittings inside each other
+                // Tees and Crosses: only the first occupant renders the physical fitting
                 let assignedFitting = autoFitting;
                 if ((autoFitting === 'tee' || autoFitting === 'cross') && i > 0) {
-                    assignedFitting = 'none'; // Virtual invisible connection for subsequent intersecting pipes
+                    assignedFitting = 'none'; // subsequent occupants are invisible at this node
+                }
+
+                // For cross-pipe elbows (two pipe ends meeting at an angle):
+                // Store the correct dirIn/dirOut for the renderer so the mesh is oriented properly.
+                if (autoFitting === 'elbow' && i === 0) {
+                    const endOccs = occupants.filter(o => {
+                        const pts = (o.group as any).sourcePoints as THREE.Vector3[];
+                        return o.index === 0 || o.index === pts.length - 1;
+                    });
+                    if (endOccs.length === 2) {
+                        const thisDir = awayDir(endOccs[0]!); // direction out of junction along THIS pipe
+                        const otherDir = awayDir(endOccs[1]!); // direction out of junction along OTHER pipe
+                        // dirIn  = inbound direction (from this pipe into junction) = −thisDir
+                        // dirOut = outbound direction (from junction into other pipe) = otherDir
+                        metaMap.vertex[occ.index].crossDirIn = thisDir.clone().negate();
+                        metaMap.vertex[occ.index].crossDirOut = otherDir.clone();
+                    }
+                } else if (autoFitting === 'elbow' && i > 0) {
+                    // Second occupant: assign 'none' — the first occupant renders the physical elbow
+                    assignedFitting = 'none';
                 }
 
                 if (!isManualOverride && currentFitting !== assignedFitting) {
                     metaMap.vertex[occ.index].fitting = assignedFitting;
+                    groupsToRebuild.add(occ.group);
+                } else if (!isManualOverride && autoFitting === 'elbow' && i === 0) {
+                    // Always rebuild when elbow dirs change, even if fitting type didn't change
                     groupsToRebuild.add(occ.group);
                 }
             });
@@ -687,18 +743,23 @@ export class InteractionManager {
 
             this.drawState.allPipes.forEach(p => {
                 p.children.forEach(c => {
-                    if (c.userData.type === 'vertex') {
-                        // Project the joint's world position to screen (NDC → pixels)
-                        proj.copy(c.position).project(this.engine.camera);
-                        const sx = (proj.x + 1) * halfW;
-                        const sy = (-proj.y + 1) * halfH;
-                        const dx = sx - event.clientX;
-                        const dy = sy - event.clientY;
-                        const screenDist = Math.sqrt(dx * dx + dy * dy);
-                        if (screenDist < closestScreenDist) {
-                            closestScreenDist = screenDist;
-                            closestPt = (c as THREE.Mesh).position.clone();
-                        }
+                    // Skip wireframe Points children — their local position is (0,0,0)
+                    // and they would always snap to scene origin incorrectly.
+                    if (c.userData.type !== 'vertex' || c instanceof THREE.Points) return;
+
+                    // Use WORLD position so groups moved via TransformControls still snap correctly
+                    const worldPos = new THREE.Vector3();
+                    c.getWorldPosition(worldPos);
+
+                    proj.copy(worldPos).project(this.engine.camera);
+                    const sx = (proj.x + 1) * halfW;
+                    const sy = (-proj.y + 1) * halfH;
+                    const dx = sx - event.clientX;
+                    const dy = sy - event.clientY;
+                    const screenDist = Math.sqrt(dx * dx + dy * dy);
+                    if (screenDist < closestScreenDist) {
+                        closestScreenDist = screenDist;
+                        closestPt = worldPos; // already cloned via getWorldPosition
                     }
                 });
             });

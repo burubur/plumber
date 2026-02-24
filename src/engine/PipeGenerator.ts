@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export interface PipeMetaMap {
-    vertex: { [index: number]: { color?: string, fitting?: string } };
+    vertex: { [index: number]: { color?: string, fitting?: string, crossDirIn?: THREE.Vector3, crossDirOut?: THREE.Vector3 } };
     edge: { [index: number]: { color?: string } };
 }
 
@@ -54,20 +54,33 @@ export function createStraightPipeMesh(
         const dirIn = new THREE.Vector3();
         const dirOut = new THREE.Vector3();
 
+        const crossDirIn = metaMap.vertex[i]?.crossDirIn;
+        const crossDirOut = metaMap.vertex[i]?.crossDirOut;
+
         if (vFitting === 'joint' && i > 0 && i < points.length - 1) {
             dirIn.subVectors(points[i]!, points[i - 1]!).normalize();
             dirOut.subVectors(points[i + 1]!, points[i]!).normalize();
-            // Any deviation from a straight line (dot product near 1) triggers an elbow
-            if (dirIn.dot(dirOut) < 0.99) {
-                vFitting = 'elbow';
-            }
+            // Any deviation from a straight line triggers an elbow
+            if (dirIn.dot(dirOut) < 0.99) vFitting = 'elbow';
         } else if (vFitting === 'elbow90' || vFitting === 'elbow') {
-            vFitting = 'elbow'; // normalize legacy save states
+            vFitting = 'elbow';
             if (i > 0 && i < points.length - 1) {
+                // Mid-point elbow within the same pipe
                 dirIn.subVectors(points[i]!, points[i - 1]!).normalize();
                 dirOut.subVectors(points[i + 1]!, points[i]!).normalize();
+            } else if (crossDirIn && crossDirOut) {
+                // Cross-pipe junction — directions stored by autoConnectPipes
+                dirIn.copy(crossDirIn);
+                dirOut.copy(crossDirOut);
+            } else if (i === 0 && points.length > 1) {
+                // End vertex with no cross info: use this pipe's own outgoing direction
+                dirOut.subVectors(points[1]!, points[0]!).normalize();
+                dirIn.copy(dirOut).negate();
+            } else if (points.length > 1) {
+                // Start vertex with no cross info: use this pipe's own incoming direction
+                dirIn.subVectors(points[i]!, points[i - 1]!).normalize();
+                dirOut.copy(dirIn).negate();
             } else {
-                // Failsafe for end points forced to elbow
                 dirIn.set(1, 0, 0);
                 dirOut.set(0, 1, 0);
             }
