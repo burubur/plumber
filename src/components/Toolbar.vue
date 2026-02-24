@@ -16,6 +16,14 @@ function addStructure(type: 'floor' | 'wall') {
     window.dispatchEvent(new CustomEvent('add-structure', { detail: { type } }));
 }
 
+function undo() {
+    window.dispatchEvent(new Event('plumber-undo'));
+}
+
+function redo() {
+    window.dispatchEvent(new Event('plumber-redo'));
+}
+
 onMounted(() => {
   createIcons();
 });
@@ -38,6 +46,13 @@ onMounted(() => {
     </button>
     <button class="tool-btn" @click="addStructure('wall')" title="Add Wall">
         <i data-lucide="panel-left"></i>
+    </button>
+    <div class="divider"></div>
+    <button class="tool-btn" :disabled="!store.canUndo" @click="undo" title="Undo (Cmd+Z)">
+        <i data-lucide="undo"></i>
+    </button>
+    <button class="tool-btn" :disabled="!store.canRedo" @click="redo" title="Redo (Cmd+Y / Cmd+Shift+Z)">
+        <i data-lucide="redo"></i>
     </button>
   </div>
 </template>

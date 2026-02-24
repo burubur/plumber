@@ -20,6 +20,8 @@ export const usePlumberStore = defineStore('plumber', {
 
         // Status text
         statusText: 'Status: Ready. Draw a pipe.',
+        canUndo: false,
+        canRedo: false,
 
         // Simple arrays/objects that don't need deep reactivity can be kept out of state, 
         // or stored as opaque objects if needed by the UI. For performance with Three.js objects,

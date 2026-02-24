@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PlumberEngine } from './PlumberEngine';
 import { usePlumberStore } from '../store/plumberStore';
-import { createStraightPipeMesh } from './PipeGenerator';
+import { createStraightPipeMesh, disposePipeMesh } from './PipeGenerator';
+import { StateManager } from './StateManager';
 
 export class InteractionManager {
     private engine: PlumberEngine;
@@ -11,7 +12,7 @@ export class InteractionManager {
     private mouse = new THREE.Vector2();
     private geometryPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    private drawState = {
+    public drawState = {
         points: [] as THREE.Vector3[],
         tempMarker: null as THREE.Mesh | null,
         ghostPipe: null as THREE.Mesh | null,
@@ -30,10 +31,11 @@ export class InteractionManager {
     // Extracted selection box variables
     private isBoxSelecting = false;
     private boxStartPos = { x: 0, y: 0 };
-    private buildStructures: THREE.Mesh[] = [];
-    private selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
+    public buildStructures: THREE.Mesh[] = [];
+    public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
 
     private selectionBoxEl: HTMLElement | null = null;
+    public stateManager!: StateManager;
 
     constructor(engine: PlumberEngine) {
         this.engine = engine;
@@ -59,13 +61,32 @@ export class InteractionManager {
         this.onKeyDown = this.onKeyDown.bind(this);
         this.handlePipePropertiesUpdate = this.handlePipePropertiesUpdate.bind(this);
         this.handleAddStructure = this.handleAddStructure.bind(this);
+        this.performUndo = this.performUndo.bind(this);
+        this.performRedo = this.performRedo.bind(this);
+        this.onContextMenu = this.onContextMenu.bind(this);
 
         window.addEventListener('pointermove', this.onPointerMove);
         window.addEventListener('pointerdown', this.onPointerDown);
         window.addEventListener('pointerup', this.onPointerUp);
         window.addEventListener('keydown', this.onKeyDown);
+        this.engine.renderer.domElement.addEventListener("contextmenu", this.onContextMenu);
         window.addEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
         window.addEventListener('add-structure', this.handleAddStructure as EventListener);
+        window.addEventListener('plumber-undo', this.performUndo);
+        window.addEventListener('plumber-redo', this.performRedo);
+
+        // State Manager initialization must happen after other setups so arrays are ready
+        setTimeout(() => {
+            this.stateManager = new StateManager(this.engine, this);
+        }, 10);
+    }
+
+    private performUndo() {
+        if (this.stateManager) this.stateManager.performUndo();
+    }
+
+    private performRedo() {
+        if (this.stateManager) this.stateManager.performRedo();
     }
 
     private justDraggedGizmo = false;
@@ -87,10 +108,14 @@ export class InteractionManager {
         this.engine.scene.add(mesh);
         this.buildStructures.push(mesh);
         this.store.statusText = `Status: Added ${type}. Switch to Select mode to Edit/Delete.`;
+        if (this.stateManager) this.stateManager.saveState();
     }
 
     public setJustDraggedGizmo(val: boolean) {
         this.justDraggedGizmo = val;
+        if (!val && this.stateManager) {
+            this.stateManager.saveState();
+        }
     }
 
     /*
@@ -177,6 +202,16 @@ export class InteractionManager {
         this.drawState.activePipe = null;
 
         this.store.statusText = 'Status: Pipe network placed. Draw a new segment.';
+        if (this.stateManager) this.stateManager.saveState();
+    }
+
+    private onContextMenu(e: MouseEvent) {
+        e.preventDefault();
+        if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
+            this.store.contextMenuActive = true;
+            this.store.contextMenuPosition = { x: e.clientX, y: e.clientY };
+            this.store.tooltipVisible = false;
+        }
     }
 
     private onPointerDown(event: PointerEvent) {
@@ -184,7 +219,7 @@ export class InteractionManager {
             return;
         }
 
-        if (this.store.contextMenuActive && event.button === 0) {
+        if (this.store.contextMenuActive && event.button !== 2) {
             this.store.contextMenuActive = false;
         }
 
@@ -470,6 +505,62 @@ export class InteractionManager {
             }
         }
 
+        if (e.ctrlKey || e.metaKey) {
+            if (e.key === 'z' || e.key === 'Z') {
+                e.preventDefault();
+                if (e.shiftKey) this.performRedo();
+                else this.performUndo();
+            } else if (e.key === 'y' || e.key === 'Y') {
+                e.preventDefault();
+                this.performRedo();
+            } else if (e.key === 'g' || e.key === 'G') {
+                e.preventDefault();
+                if (this.store.appMode !== 'select' || this.selectedElements.length === 0) return;
+
+                if (e.shiftKey) {
+                    // Explode
+                    const groupsToProcess = new Set<THREE.Group>();
+                    this.selectedElements.forEach(sel => {
+                        if (sel.type === 'vertex' || sel.type === 'edge') {
+                            groupsToProcess.add(sel.pipeGroup!);
+                        }
+                    });
+
+                    if (groupsToProcess.size === 0) return;
+
+                    groupsToProcess.forEach(group => {
+                        const pts = (group as any).sourcePoints as THREE.Vector3[];
+                        const baseColor = (group as any).materialColor;
+                        const metaMap: any = { vertex: {}, edge: {} };
+                        group.children.forEach((c: any) => {
+                            if (c.userData.type === 'vertex') metaMap.vertex[c.userData.index] = { color: c.userData.color, fitting: c.userData.fitting };
+                            if (c.userData.type === 'edge') metaMap.edge[c.userData.startIndex] = { color: c.userData.color };
+                        });
+
+                        this.engine.scene.remove(group);
+                        this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
+
+                        for (let i = 0; i < pts.length - 1; i++) {
+                            const subPts = [pts[i]!.clone(), pts[i + 1]!.clone()];
+                            const subMeta = { vertex: {} as any, edge: {} as any };
+                            if (metaMap.vertex[i]) subMeta.vertex[0] = { ...metaMap.vertex[i] };
+                            if (metaMap.vertex[i + 1]) subMeta.vertex[1] = { ...metaMap.vertex[i + 1] };
+                            if (metaMap.edge[i]) subMeta.edge[0] = { ...metaMap.edge[i] };
+                            const subGrp = createStraightPipeMesh(subPts, baseColor, (group as any).pipeRadius, subMeta);
+                            this.engine.scene.add(subGrp);
+                            this.drawState.allPipes.push(subGrp);
+                        }
+                        disposePipeMesh(group);
+                    });
+
+                    this.selectedElements = [];
+                    this.engine.transformControl.detach();
+                    if (this.stateManager) this.stateManager.saveState();
+                    this.store.statusText = `Status: Exploded ${groupsToProcess.size} networks into independent segments.`;
+                }
+            }
+        }
+
         if (e.key === 'Backspace' || e.key === 'Delete') {
             if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
                 const groupsToRemove = new Set<THREE.Object3D>();
@@ -492,6 +583,7 @@ export class InteractionManager {
                 this.selectedElements = [];
                 this.engine.transformControl.detach();
                 this.store.statusText = 'Status: Selected objects deleted.';
+                if (this.stateManager) this.stateManager.saveState();
                 return;
             }
         }
@@ -594,8 +686,11 @@ export class InteractionManager {
         window.removeEventListener('pointerdown', this.onPointerDown);
         window.removeEventListener('pointerup', this.onPointerUp);
         window.removeEventListener('keydown', this.onKeyDown);
+        this.engine.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
         window.removeEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
         window.removeEventListener('add-structure', this.handleAddStructure as EventListener);
+        window.removeEventListener('plumber-undo', this.performUndo);
+        window.removeEventListener('plumber-redo', this.performRedo);
 
         if (this.selectionBoxEl?.parentNode) {
             this.selectionBoxEl.parentNode.removeChild(this.selectionBoxEl);
@@ -607,18 +702,41 @@ export class InteractionManager {
 
         const detail = event.detail;
         const groupsToRebuild = new Set<THREE.Group>();
-        this.selectedElements.forEach(s => {
-            if (s.pipeGroup) {
-                groupsToRebuild.add(s.pipeGroup);
+
+        this.selectedElements.forEach(sel => {
+            if (sel.pipeGroup) {
+                const group: any = sel.pipeGroup;
+                if (!group.metaMap) group.metaMap = { vertex: {}, edge: {} };
+
+                if (detail.color) {
+                    if (sel.type === 'vertex' && sel.index !== undefined) {
+                        if (!group.metaMap.vertex[sel.index]) group.metaMap.vertex[sel.index] = {};
+                        group.metaMap.vertex[sel.index].color = detail.color;
+                    }
+                    if (sel.type === 'edge' && sel.startIndex !== undefined) {
+                        if (!group.metaMap.edge[sel.startIndex]) group.metaMap.edge[sel.startIndex] = {};
+                        group.metaMap.edge[sel.startIndex].color = detail.color;
+                    }
+                }
+
+                if (detail.radius) {
+                    // Radius applies to the entire group in our geometry model right now
+                    group.pipeRadius = detail.radius;
+                }
+
+                groupsToRebuild.add(sel.pipeGroup);
             }
         });
 
         groupsToRebuild.forEach(group => {
-            const color = detail.color || (group as any).materialColor;
-            const radius = detail.radius || (group as any).pipeRadius;
+            const color = (group as any).materialColor;
+            const radius = (group as any).pipeRadius;
+            const metaMap = (group as any).metaMap || { vertex: {}, edge: {} };
 
-            const newGroup = createStraightPipeMesh((group as any).sourcePoints, color, radius, (group as any).metaMap || { vertex: {}, edge: {} });
+            const newGroup = createStraightPipeMesh((group as any).sourcePoints, color, radius, metaMap);
             this.engine.scene.remove(group);
+            disposePipeMesh(group);
+
             this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
             this.engine.scene.add(newGroup);
             this.drawState.allPipes.push(newGroup);
@@ -627,6 +745,7 @@ export class InteractionManager {
                 this.engine.transformControl.detach();
                 this.engine.transformControl.attach(newGroup);
 
+                // Re-select all children that were previously selected (a rough approximation, just selects all)
                 this.selectedElements = [];
                 newGroup.children.forEach(child => {
                     if (child.userData && child.userData.type) {
@@ -641,5 +760,7 @@ export class InteractionManager {
                 });
             }
         });
+
+        if (this.stateManager) this.stateManager.saveState();
     }
 }

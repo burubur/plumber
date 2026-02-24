@@ -283,3 +283,13 @@ export function createStraightPipeMesh(
 
     return group;
 }
+
+export function disposePipeMesh(pipeObj: any) {
+    if (!pipeObj) return;
+    if (pipeObj.geometry) pipeObj.geometry.dispose();
+    if (pipeObj.children) {
+        pipeObj.children.forEach((child: any) => {
+            disposePipeMesh(child);
+        });
+    }
+}
