@@ -130,7 +130,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 ### Editing Tools
 1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures). Includes a persistent **View Mode Badge** displaying the current render state (`Object Mode` — solid 3D render, or `Wireframe` — pipes as lines and joints as dots). Toggling the badge (or pressing `W`) switches modes instantly and the badge reflects the change with distinct visual styling (light for Object Mode, dark/purple for Wireframe).
 2. **Left Sidebar — Fittings Catalog**: A persistent vertical panel on the left edge of the viewport listing all available fitting types as labelled icon cards (Auto, Elbow 90°, Elbow 45°, Tee, Cross, Reducer, Union, Ball Valve, Faucet Socket). Cards are greyed out when no joint is selected and become fully interactive when a vertex is selected — clicking a card dispatches the fitting override to the engine immediately.
-3. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters and system colors).
+3. **Bottom Menu Bar**: A persistent toolbar anchored to the bottom of the viewport. Contains **axis-lock badges** (X / Y / Z / Free) that highlight the active drawing axis, a **live length buffer** display when typing numeric dimensions, and a **Center View** button (`C`) that frames all scene geometry.
 4. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, snap confirmation (e.g. `Snapped to joint (x, y, z)`), dimension inputs, and step-by-step guidance based on active states.
 
 ### Mouse & Trackpad Behavior

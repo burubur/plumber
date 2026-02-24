@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePlumberStore } from '../store/plumberStore';
-import { Focus, Eye, EyeOff } from 'lucide-vue-next';
+import { Focus } from 'lucide-vue-next';
 
 const store = usePlumberStore();
 const axes = [
@@ -10,12 +10,6 @@ const axes = [
   { id: 'f', label: 'Free' }
 ];
 
-const systems = [
-  { color: '#94a3b8', name: 'Vent / Waste', title: 'Vent / Waste (Gray)' },
-  { color: '#ef4444', name: 'Hot Water', title: 'Hot Water (Red)' },
-  { color: '#3b82f6', name: 'Cold Water', title: 'Cold Water (Blue)' },
-  { color: '#10b981', name: 'Sanitary Waste', title: 'Sanitary Waste (Green)' }
-];
 </script>
 
 <template>
@@ -46,26 +40,6 @@ const systems = [
         <Focus />
     </button>
 
-    <div class="divider"></div>
-
-    <div class="color-palette-container">
-        <span class="systems-label">Systems:</span>
-        <div class="color-palette">
-            <div v-for="sys in systems" :key="sys.color" class="system-item">
-                <button class="color-swatch"
-                        :class="{ active: store.currentPipeColor === sys.color }"
-                        :style="{ backgroundColor: sys.color }"
-                        :title="sys.title"
-                        @click="store.setPipeColor(sys.color)"></button>
-                <button class="visibility-btn" 
-                        :title="'Toggle Visibility'"
-                        @click="store.toggleSystemVisibility(sys.color)">
-                    <EyeOff v-if="store.hiddenSystems.has(sys.color)" />
-                    <Eye v-else />
-                </button>
-            </div>
-        </div>
-    </div>
 
 
   </div>
@@ -200,59 +174,5 @@ const systems = [
     background: #e2e8f0;
 }
 
-.color-palette-container {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
 
-.systems-label {
-    font-size: 0.875rem;
-    color: #475569;
-    font-weight: 600;
-}
-
-.color-palette {
-    display: flex;
-    gap: 8px;
-}
-
-.system-item {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-}
-
-.color-swatch {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    border: 2px solid transparent;
-    cursor: pointer;
-    transition: transform 0.1s;
-    padding: 0;
-}
-
-.color-swatch:hover {
-    transform: scale(1.15);
-}
-
-.color-swatch.active {
-    border-color: #0f172a !important;
-}
-
-.visibility-btn {
-    background: none;
-    border: none;
-    padding: 2px;
-    cursor: pointer;
-    color: #475569;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.visibility-btn i {
-    width: 14px;
-    height: 14px;
-}
 </style>
