@@ -54,6 +54,13 @@ export class PlumberEngine {
         this.controls.dampingFactor = 0.05;
         this.controls.maxPolarAngle = Math.PI / 2; // don't go below ground
 
+        // Custom Mouse mapping per PRD
+        this.controls.mouseButtons = {
+            LEFT: undefined, // Free up left-click for pure Selection and Drawing
+            MIDDLE: THREE.MOUSE.ROTATE, // Orbit
+            RIGHT: THREE.MOUSE.PAN // Pan
+        };
+
         this.transformControl = new TransformControls(this.camera, this.renderer.domElement);
         this.transformControl.addEventListener('dragging-changed', (event: any) => {
             this.controls.enabled = !event.value;
