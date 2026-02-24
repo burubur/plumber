@@ -201,6 +201,67 @@ export class PlumberEngine {
             this.controls.update();
         }, { passive: false });
 
+        // ─── 3-Finger Swipe → Turntable Orbit (resets world-up orientation) ───────────
+        // Tracks raw PointerEvents per finger. When exactly 3 fingers are moving,
+        // applies a Z-up cylindrical turntable orbit (azimuth + elevation), gently
+        // snapping camera.up back toward world Z so the scene feels "right-side up" again.
+        const activePointers = new Map<number, { x: number; y: number }>();
+
+        this.renderer.domElement.addEventListener('pointerdown', (e: PointerEvent) => {
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        });
+
+        this.renderer.domElement.addEventListener('pointerup', (e: PointerEvent) => {
+            activePointers.delete(e.pointerId);
+        });
+
+        this.renderer.domElement.addEventListener('pointercancel', (e: PointerEvent) => {
+            activePointers.delete(e.pointerId);
+        });
+
+        this.renderer.domElement.addEventListener('pointermove', (e: PointerEvent) => {
+            if (!activePointers.has(e.pointerId)) return;
+
+            const prev = activePointers.get(e.pointerId)!;
+            const deltaX = e.clientX - prev.x;
+            const deltaY = e.clientY - prev.y;
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            // Only act when exactly 3 fingers are active
+            if (activePointers.size !== 3) return;
+
+            // ── Z-up cylindrical turntable math ──────────────────────────────────
+            // Decomposes offset into (azimuth around Z) + (elevation above XY plane)
+            const orbitSpeed = 0.008;
+            const offset = this.camera.position.clone().sub(this.controls.target);
+            const radius = offset.length();
+
+            // Current azimuth (horizontal angle around Z axis)
+            let azimuth = Math.atan2(offset.y, offset.x);
+            // Current elevation (vertical angle above XY plane)
+            let elevation = Math.atan2(offset.z, Math.sqrt(offset.x ** 2 + offset.y ** 2));
+
+            azimuth -= deltaX * orbitSpeed;
+            elevation += deltaY * orbitSpeed; // note: + because screen Y is inverted
+            // Clamp elevation so camera never goes past zenith/nadir
+            elevation = Math.max(-Math.PI / 2 + 0.02, Math.min(Math.PI / 2 - 0.02, elevation));
+
+            // Rebuild offset from cylindrical coords
+            const cosEl = Math.cos(elevation);
+            offset.set(
+                radius * cosEl * Math.cos(azimuth),
+                radius * cosEl * Math.sin(azimuth),
+                radius * Math.sin(elevation),
+            );
+
+            // Gently snap camera.up back toward world Z while orbiting
+            this.camera.up.lerp(new THREE.Vector3(0, 0, 1), 0.15).normalize();
+
+            this.camera.position.copy(this.controls.target).add(offset);
+            this.camera.lookAt(this.controls.target);
+            this.controls.update();
+        });
+
         this.transformControl = new TransformControls(this.camera, this.renderer.domElement);
         this.transformControl.addEventListener('dragging-changed', (event: any) => {
             this.controls.enabled = !event.value;

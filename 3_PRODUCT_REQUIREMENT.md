@@ -147,6 +147,7 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **Pinch In / Out**: Zoom toward the mouse cursor position precisely (equivalent to scroll wheel zoom).
 - **Shift + Two-Finger Swipe**: Pan the camera laterally across the horizontal and vertical canvas planes (equivalent to Blender's Shift + Middle Mouse drag).
 - **Cmd + Two-Finger Swipe**: **Lookaround Mode** — the camera position stays completely frozen in space while only the view direction rotates in-place (FPS first-person look). Horizontal swipe sweeps the view left/right around the world Z-up axis; vertical swipe tilts the view up/down around the camera's own right axis. Useful for surveying the scene from a fixed vantage point without moving through space.
+- **Three-Finger Swipe**: **Turntable Orbit** — orbits the camera around the pivot using cylindrical Z-up math (azimuth + elevation), while gently snapping `camera.up` back toward world Z with each frame. This acts as a self-correcting realignment tool: after getting disoriented from free trackball rotation, three-finger swiping naturally restores a readable "world looks up" orientation as you orbit.
 
 ### Space View
 - **Infinite-Alike Horizontal Grid**: A visual foundational base mapped safely preserving mathematical bounds spanning toward the horizon dynamically.
