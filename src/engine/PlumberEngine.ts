@@ -136,6 +136,43 @@ export class PlumberEngine {
                 return;
             }
 
+            // ── Cmd/Meta + two-finger swipe → Lookaround (FPS first-person look) ──
+            // Camera position is locked; only the view direction rotates in-place.
+            if (event.metaKey || (event.altKey && !event.shiftKey && !event.ctrlKey)) {
+                const lookSpeed = 0.003;
+
+                // Direction vector from camera to current target
+                const dir = this.controls.target.clone().sub(this.camera.position);
+                const dist = dir.length();
+                dir.normalize();
+
+                // Horizontal: rotate around world Z (up axis)
+                const horizQuat = new THREE.Quaternion().setFromAxisAngle(
+                    new THREE.Vector3(0, 0, 1), -event.deltaX * lookSpeed
+                );
+                dir.applyQuaternion(horizQuat);
+
+                // Vertical: rotate around camera's own right axis to prevent gimbal lock
+                const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 0, 1)).normalize();
+                const vertQuat = new THREE.Quaternion().setFromAxisAngle(
+                    right, -event.deltaY * lookSpeed
+                );
+                dir.applyQuaternion(vertQuat);
+
+                // Clamp vertical to prevent full flip (Z dot between -0.98 and 0.98)
+                if (Math.abs(dir.z) > 0.98) {
+                    dir.z = Math.sign(dir.z) * 0.98;
+                    dir.normalize();
+                }
+
+                // Reconstruct target from fixed camera position + rotated direction
+                const newTarget = this.camera.position.clone().add(dir.multiplyScalar(dist));
+                this.controls.target.copy(newTarget);
+                this.camera.lookAt(this.controls.target);
+                this.controls.update();
+                return;
+            }
+
             // ── Two-finger swipe (no modifier) → Orbit (Blender: two-finger orbit) ──
             // Treat deltaX as horizontal orbit, deltaY as vertical orbit
             const orbitSpeed = 0.005;
