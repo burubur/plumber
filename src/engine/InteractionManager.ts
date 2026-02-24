@@ -990,6 +990,13 @@ export class InteractionManager {
             this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe' : 'Solid Render'}`;
         }
 
+        if (e.key === 'o' || e.key === 'O') {
+            this.engine.controls.target.set(0, 0, 0);
+            this.engine.camera.position.set(0, 12, 12);
+            this.engine.controls.update();
+            this.store.statusText = "Status: Re-centered Camera to Origin";
+        }
+
         // Numeric Injection
         const isNumericOrControl = e.key === '-' || e.key === '.' || e.key === 'Backspace' || e.key === 'Enter' || (e.key >= '0' && e.key <= '9');
         if (!e.ctrlKey && !e.metaKey && !e.shiftKey && isNumericOrControl) {
