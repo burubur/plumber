@@ -302,25 +302,136 @@ export class PlumberEngine {
     }
 
     private initHelper() {
-        const size = 2000;
-        const divisions = 2000;
+        // ─── Shader-based "perceived infinite" grids ────────────────────────────────
+        // Each grid is a single large quad (4 vertices, 2 triangles) with a GLSL
+        // fragment shader that computes grid lines mathematically using fwidth().
+        // This replaces three GridHelper(2000,2000) objects that created millions
+        // of line-segment vertices and hurt performance.
+        //
+        // The horizontal grid lives in the XY plane (Z=0) with Z-up orientation.
+        // The vertical grid sits in the XZ plane (Y=0) for depth reference.
 
-        this.gridHorizontal = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
-        this.gridHorizontal.rotation.x = Math.PI / 2;
-        (this.gridHorizontal.material as THREE.Material).transparent = true;
-        (this.gridHorizontal.material as THREE.Material).opacity = 0.75;
-        this.scene.add(this.gridHorizontal);
+        const gridVertexShader = /* glsl */`
+            varying vec3 vWorldPos;
+            void main() {
+                vec4 worldPos = modelMatrix * vec4(position, 1.0);
+                vWorldPos = worldPos.xyz;
+                gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+        `;
 
-        this.gridVerticalXZ = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
-        (this.gridVerticalXZ.material as THREE.Material).transparent = true;
-        (this.gridVerticalXZ.material as THREE.Material).opacity = 0.18;
-        this.scene.add(this.gridVerticalXZ);
+        // Horizontal XY-plane grid (Z-up)
+        const hGridFragShader = /* glsl */`
+            varying vec3 vWorldPos;
+            uniform vec3  uCamPos;
+            uniform float uCellSize;
+            uniform float uCoarseMultiple;
+            uniform float uFadeNear;
+            uniform float uFadeFar;
 
-        this.gridVerticalYZ = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
-        this.gridVerticalYZ.rotation.z = Math.PI / 2;
-        (this.gridVerticalYZ.material as THREE.Material).transparent = true;
-        (this.gridVerticalYZ.material as THREE.Material).opacity = 0.18;
-        this.scene.add(this.gridVerticalYZ);
+            float gridLine(vec2 p, float cell) {
+                vec2 d = fwidth(p);
+                vec2 f = abs(fract(p / cell - 0.5) - 0.5) / max(d, vec2(0.0001));
+                return 1.0 - min(min(f.x, f.y), 1.0);
+            }
+
+            void main() {
+                vec2 p = vWorldPos.xy; // Z-up: grid lies in XY plane
+                float dist = length(p - uCamPos.xy);
+                float fade = 1.0 - smoothstep(uFadeNear, uFadeFar, dist);
+                if (fade < 0.002) discard;
+
+                // Fine 1-unit grid
+                float fine   = gridLine(p, uCellSize);
+                // Coarse 10-unit grid — slightly brighter
+                float coarse = gridLine(p, uCellSize * uCoarseMultiple);
+
+                // World-space axis lines (X=red, Y=green)
+                vec2  ad     = fwidth(p) * 1.5;
+                float xAxis  = 1.0 - min(abs(p.y) / max(ad.y, 0.0001), 1.0);
+                float yAxis  = 1.0 - min(abs(p.x) / max(ad.x, 0.0001), 1.0);
+
+                // Combine grid layers
+                vec3  col    = vec3(0.56, 0.69, 0.78); // base grid colour (#8fafc8)
+                float a      = max(fine * 0.55, coarse * 0.85);
+
+                // Axis line overrides
+                if (xAxis > 0.5) { col = vec3(1.0, 0.27, 0.27); a = 0.9; }
+                if (yAxis > 0.5) { col = vec3(0.27, 1.0, 0.27); a = 0.9; }
+
+                gl_FragColor = vec4(col, a * fade);
+            }
+        `;
+
+        // Vertical XZ-plane grid (facing Y direction, lighter)
+        const vGridFragShader = /* glsl */`
+            varying vec3 vWorldPos;
+            uniform vec3  uCamPos;
+            uniform float uCellSize;
+            uniform float uCoarseMultiple;
+            uniform float uFadeNear;
+            uniform float uFadeFar;
+
+            float gridLine(vec2 p, float cell) {
+                vec2 d = fwidth(p);
+                vec2 f = abs(fract(p / cell - 0.5) - 0.5) / max(d, vec2(0.0001));
+                return 1.0 - min(min(f.x, f.y), 1.0);
+            }
+
+            void main() {
+                vec2 p    = vWorldPos.xz; // grid lies in XZ plane
+                float dist = length(vWorldPos.xz - uCamPos.xz);
+                float fade = 1.0 - smoothstep(uFadeNear, uFadeFar, dist);
+                if (fade < 0.002) discard;
+
+                float fine   = gridLine(p, uCellSize);
+                float coarse = gridLine(p, uCellSize * uCoarseMultiple);
+
+                // Z axis line (blue)
+                vec2  ad    = fwidth(p) * 1.5;
+                float zAxis = 1.0 - min(abs(p.x) / max(ad.x, 0.0001), 1.0);
+
+                vec3  col = vec3(0.56, 0.69, 0.78);
+                float a   = max(fine * 0.18, coarse * 0.28);
+
+                if (zAxis > 0.5) { col = vec3(0.27, 0.27, 1.0); a = 0.75; }
+
+                gl_FragColor = vec4(col, a * fade);
+            }
+        `;
+
+        const makeGrid = (frag: string, rotX: number, rotZ: number) => {
+            const mat = new THREE.ShaderMaterial({
+                vertexShader: gridVertexShader,
+                fragmentShader: frag,
+                transparent: true,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+                uniforms: {
+                    uCamPos: { value: new THREE.Vector3() },
+                    uCellSize: { value: 1.0 },
+                    uCoarseMultiple: { value: 10.0 },
+                    uFadeNear: { value: 40.0 },
+                    uFadeFar: { value: 200.0 },
+                },
+            });
+            // Single large quad — 4 vertices regardless of perceived size
+            const geo = new THREE.PlaneGeometry(2000, 2000);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.rotation.x = rotX;
+            mesh.rotation.z = rotZ;
+            mesh.renderOrder = -1; // draw behind everything
+            this.scene.add(mesh);
+            return mesh;
+        };
+
+        // Horizontal: rotate to lie in XY plane (Z-up)
+        this.gridHorizontal = makeGrid(hGridFragShader, Math.PI / 2, 0) as any;
+        // Vertical: default PlaneGeometry is in XY; Y-axis rotation makes it XZ
+        this.gridVerticalXZ = makeGrid(vGridFragShader, 0, 0) as any;
+        // YZ mirror — same shader, just rotated 90°
+        this.gridVerticalYZ = makeGrid(vGridFragShader, 0, Math.PI / 2) as any;
+
 
         // Core axes reference indicators logic
         this.axesReferenceGroup = new THREE.Group();
@@ -353,17 +464,25 @@ export class PlumberEngine {
         requestAnimationFrame(this.animate);
         this.controls.update();
 
-        // Snap infinite grids mapping safely behind camera incrementally
-        if (this.gridHorizontal && this.camera) {
-            this.gridHorizontal.position.x = Math.round(this.camera.position.x);
-            this.gridHorizontal.position.y = Math.round(this.camera.position.y);
+        // Update shader grid uniforms so fade origin follows the camera
+        const camPos = this.camera.position;
+        const updateGridUniforms = (m: any) => {
+            const u = (m as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms;
+            if (u?.uCamPos) u.uCamPos.value.copy(camPos);
 
-            this.gridVerticalXZ.position.x = Math.round(this.camera.position.x);
-            this.gridVerticalXZ.position.z = Math.round(this.camera.position.z);
+            // Auto-adjust fade distance with zoom so the grid always looks full
+            const zoom = camPos.length();
+            if (u?.uFadeNear) u.uFadeNear.value = Math.max(40, zoom * 0.8);
+            if (u?.uFadeFar) u.uFadeFar.value = Math.max(180, zoom * 3.5);
+        };
+        updateGridUniforms(this.gridHorizontal);
+        updateGridUniforms(this.gridVerticalXZ);
+        updateGridUniforms(this.gridVerticalYZ);
 
-            this.gridVerticalYZ.position.y = Math.round(this.camera.position.y);
-            this.gridVerticalYZ.position.z = Math.round(this.camera.position.z);
-        }
+        // Follow camera so the quad never shows an edge
+        this.gridHorizontal.position.set(camPos.x, camPos.y, 0);
+        this.gridVerticalXZ.position.set(camPos.x, 0, camPos.z);
+        this.gridVerticalYZ.position.set(0, camPos.y, camPos.z);
 
         if (this.interactionManager) this.interactionManager.update();
         this.renderer.render(this.scene, this.camera);
