@@ -79,7 +79,8 @@ To effortlessly build structural plumbing networks, generating elements relies o
 ### Journey 2: Drawing & Snapping a Pipe Segment
 **As a** user, **I want to** click two points in space, **so that** a 3D pipe connects them.
 - **Line vs. Pipe Mode:** The application delineates abstract pathing (Line Mode) from volumetric meshing (Pipe Mode). Drawing automatically routes thick, continuous 3D pipes dynamically upon clicking (`P` key).
-- **Proximity Snapping:** Drawing near existing pipeline nodes automatically snaps the cursor to merge connections securely.
+- **Proximity Snapping:** Drawing near existing pipeline nodes automatically snaps the cursor to merge connections securely. Snap detection uses **screen-space pixel proximity** (not world-distance), so joints at any elevation — including elevated pipes at non-zero Z — snap correctly when the mouse cursor passes within ~28px of the joint's projected screen position. The exact world coordinates of the target joint are adopted as the committed draw point.
+- **Inferred Drawing Plane (SketchUp-style):** When starting a new pipe segment with no axis lock active, the application automatically selects the active 3D projection plane based on the current camera orientation. If the camera is looking mostly sideways (`|camDir.Z| < 0.3`), a **vertical plane** facing the camera is used so the cursor tracks elevation naturally — making it easy to continue routes at elevated positions. If the camera is tilted more top-down, the standard **horizontal ground plane (Z=0)** is used. Explicit axis locks (X, Y, Z, F) always override this auto-detection.
 - **Axis Locking:** Pressing **`X`**, **`Y`**, or **`Z`** globally restricts active movement and edge generation to that strict dimension. Pressing **`F`** restores diagonal Free routing. UI elements natively update with badge feedback `[X]`, `[Y]`, `[Z]`.
 - **Manual Dimensioning:** While an axis is locked mid-draw, a user can type a numeric value (e.g., `-15`) and press `Enter` to forcibly draw a segment exactly 15 inches along that rigid dimension.
 - **Seamless Continual Routing:** Confirming a segment via `Enter` immediately sets up the next coordinate, allowing the user to seamlessly chain numeric segments (e.g., hit `X`, type `5`, `Enter`, hit `Z`, type `10`, `Enter`) without utilizing the mouse.
@@ -97,7 +98,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Measurement Context / UI Tooltips:** Hovering over a segment actively displays a passive informational tooltip (e.g., `Length: 48" | Size: 2" | System: Cold Water`). Hovering over a vertex dynamically displays its `X, Y, Z` elevation coordinate.
 - **Logical System Groupings (Fluid Types):** Rather than blindly painting unassociated colors, users assign a network exclusively to a specific "System Type" (e.g., Cold Water [Blue], Hot Water [Red], Sanitary Waste [Green]). This logically associates pipeline sections, enforcing system-wide colors and potentially preventing invalid cross-connections natively.
 - **Network Cleaving:** Deleting a joint precisely severs a solid pipeline, logically splitting the network dropping into two independent, structurally resilient pipe groups out of the ashes of the original line.
-- **Smart Conjunctions, Auto-connect, & Fittings Swap:** The routing engine passively analyzes interconnected pipe coordinates within the network natively. Straight paths utilize standard joints. Corner boundaries mathematically map to 90° or 45° `Elbows`. If 3 geometric segments physically intersect precisely at a singular coordinate, the joint dynamically morphs into a structurally valid `Tee` fitting. If 4 or more segments converge, it natively constructs a `Cross`. Users can explicitly override these auto-generated intersections (inserting Valves, Reducers, Unions, or Caps) via the granular "Fittings Catalog" Context Menu.
+- **Smart Conjunctions, Auto-connect, & Fittings Swap:** The routing engine passively analyzes interconnected pipe coordinates within the network natively. Straight paths utilize standard joints. Corner boundaries mathematically map to 90° or 45° `Elbows`. If 3 geometric segments physically intersect precisely at a singular coordinate, the joint dynamically morphs into a structurally valid `Tee` fitting. If 4 or more segments converge, it natively constructs a `Cross`. Users can explicitly **override any auto-generated fitting** via the persistent **Fittings Catalog sidebar** on the left of the screen (see Section 6).
 - **Granular Drawing Undo/Redo:** Pressing `Ctrl+Z` during active multi-point line plotting does not destroy the line. It smoothly pops exactly one drawn geometric segment coordinate backwards out of the active rendering array, preserving overall path plotting velocity natively. Redo reinstantiates them logically.
 
 ### Journey 4: Translating / Moving Components
@@ -128,8 +129,9 @@ To effortlessly build structural plumbing networks, generating elements relies o
 
 ### Editing Tools
 1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures). Includes a persistent **View Mode Badge** displaying the current render state (`Object Mode` — solid 3D render, or `Wireframe` — pipes as lines and joints as dots). Toggling the badge (or pressing `W`) switches modes instantly and the badge reflects the change with distinct visual styling (light for Object Mode, dark/purple for Wireframe).
-2. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters, selecting mechanical fittings, or changing system colors).
-3. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, dimension inputs, and step-by-step guidance based on active states.
+2. **Left Sidebar — Fittings Catalog**: A persistent vertical panel on the left edge of the viewport listing all available fitting types as labelled icon cards (Auto, Elbow 90°, Elbow 45°, Tee, Cross, Reducer, Union, Ball Valve, Faucet Socket, End Cap). Cards are greyed out when no joint is selected and become fully interactive when a vertex is selected — clicking a card dispatches the fitting override to the engine immediately.
+3. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters and system colors).
+4. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, snap confirmation (e.g. `Snapped to joint (x, y, z)`), dimension inputs, and step-by-step guidance based on active states.
 
 ### Mouse & Trackpad Behavior
 The application precisely mirrors Blender's trackpad and mouse navigation ergonomics on macOS:
@@ -150,8 +152,8 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **Three-Finger Swipe**: **Turntable Orbit** — orbits the camera around the pivot using cylindrical Z-up math (azimuth + elevation), while gently snapping `camera.up` back toward world Z with each frame. This acts as a self-correcting realignment tool: after getting disoriented from free trackball rotation, three-finger swiping naturally restores a readable "world looks up" orientation as you orbit.
 
 ### Space View
-- **Infinite-Alike Horizontal Grid**: A visual foundational base mapped safely preserving mathematical bounds spanning toward the horizon dynamically.
-- **Infinite-Alike Vertical Grid**: A secondary vertical plane representation allowing accurate 3D dimensional references alongside vertical partitions.
+- **Infinite-Alike Horizontal Grid**: A visual foundational base with enhanced visibility — darker center-axis color (`#4b6a8a`) and stronger grid line color (`#8fafc8`) at `75%` opacity, ensuring the ground plane is clearly readable at all zoom levels.
+- **Infinite-Alike Vertical Grid**: Secondary vertical reference planes (XZ and YZ) rendered at `18%` opacity — visible enough to provide 3D depth cues without overpowering the scene.
 - **Guidelines**: Temporary, conditionally visible infinity-lines extending out from active nodes/axes precisely indicating alignment projections while drawing routes or translating.
 
 ### Shortcuts
