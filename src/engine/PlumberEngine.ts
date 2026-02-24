@@ -24,10 +24,24 @@ export class PlumberEngine {
     // When the user clicks an object, the orbit pivot glides from its current
     // position to the new target over several frames using exponential decay.
     private _pivotTarget: THREE.Vector3 | null = null;
+    private _camPosTarget: THREE.Vector3 | null = null; // simultaneous camera position lerp
     private readonly _PIVOT_SPEED = 0.14; // fraction of remaining distance per frame
 
     public pivotTo(worldPoint: THREE.Vector3) {
         this._pivotTarget = worldPoint.clone();
+    }
+
+    /** Animated reset to the home isometric view looking at world origin.
+     *  Camera glides to (10,10,10), orbit target glides to (0,0,0).
+     *  camera.up is restored to (0,0,1) so X/Y/Z read correctly.
+     */
+    public resetView() {
+        const HOME_CAM = new THREE.Vector3(10, 10, 10);
+        const HOME_LOOK = new THREE.Vector3(0, 0, 0);
+        this._camPosTarget = HOME_CAM;
+        this._pivotTarget = HOME_LOOK;
+        // Restore world-up immediately so the grid and axes look right during the animation
+        this.camera.up.set(0, 0, 1);
     }
 
     constructor(canvas: HTMLCanvasElement) {
@@ -481,11 +495,24 @@ export class PlumberEngine {
                 this._pivotTarget = null;
             } else {
                 // Exponential decay: move a fixed fraction of the remaining gap each frame.
-                // The camera position must translate by the same delta so the view doesn't jump.
                 const delta = this._pivotTarget.clone().sub(this.controls.target).multiplyScalar(this._PIVOT_SPEED);
                 this.controls.target.add(delta);
+                // Only translate camera with pivot when we are NOT also animating camera position
+                if (!this._camPosTarget) this.camera.position.add(delta);
+            }
+        }
+
+        // ── Smooth camera-position lerp (used by resetView) ───────────────────
+        if (this._camPosTarget) {
+            const dist = this.camera.position.distanceTo(this._camPosTarget);
+            if (dist < 0.001) {
+                this.camera.position.copy(this._camPosTarget);
+                this._camPosTarget = null;
+            } else {
+                const delta = this._camPosTarget.clone().sub(this.camera.position).multiplyScalar(this._PIVOT_SPEED);
                 this.camera.position.add(delta);
             }
+            this.camera.lookAt(this.controls.target);
         }
 
         this.controls.update();

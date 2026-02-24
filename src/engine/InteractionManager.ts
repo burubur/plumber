@@ -1270,10 +1270,8 @@ export class InteractionManager {
         }
 
         if (e.key === 'o' || e.key === 'O') {
-            this.engine.controls.target.set(0, 0, 0);
-            this.engine.camera.position.set(0, 12, 12);
-            this.engine.controls.update();
-            this.store.statusText = "Status: Re-centered Camera to Origin";
+            this.engine.resetView();
+            this.store.statusText = 'Status: View reset to origin (isometric home).';
         }
 
         // Numeric Injection
