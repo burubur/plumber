@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { InteractionManager } from './InteractionManager';
 
 export class PlumberEngine {
     public renderer!: THREE.WebGLRenderer;
@@ -9,6 +10,7 @@ export class PlumberEngine {
 
     private canvas!: HTMLCanvasElement;
     private resizeObserver!: ResizeObserver;
+    private interactionManager!: InteractionManager;
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -19,6 +21,8 @@ export class PlumberEngine {
         // Bind animation loop
         this.animate = this.animate.bind(this);
         requestAnimationFrame(this.animate);
+
+        this.interactionManager = new InteractionManager(this);
     }
 
     private initScene() {
@@ -91,6 +95,7 @@ export class PlumberEngine {
     }
 
     public dispose() {
+        this.interactionManager.dispose();
         this.resizeObserver.disconnect();
         this.renderer.dispose();
     }
