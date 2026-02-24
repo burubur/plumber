@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { usePlumberStore } from '../store/plumberStore';
-import { onMounted } from 'vue';
-import { createIcons } from 'lucide';
+import { MousePointer2, PenTool, Ruler, Square, PanelLeft, Undo, Redo } from 'lucide-vue-next';
 
 const store = usePlumberStore();
 
@@ -23,36 +22,32 @@ function undo() {
 function redo() {
     window.dispatchEvent(new Event('plumber-redo'));
 }
-
-onMounted(() => {
-  createIcons();
-});
 </script>
 
 <template>
   <div class="excalidraw-toolbar">
     <button class="tool-btn" :class="{ active: store.appMode === 'select' }" @click="setMode('select')" title="Select / View (V)">
-        <i data-lucide="mouse-pointer-2"></i>
+        <MousePointer2 />
     </button>
     <button class="tool-btn" :class="{ active: store.appMode === 'draw' }" @click="setMode('draw')" title="Draw Pipe (P)">
-        <i data-lucide="pen-tool"></i>
+        <PenTool />
     </button>
     <button class="tool-btn" :class="{ active: store.appMode === 'guide' }" @click="setMode('guide')" title="Add Guide (T)">
-        <i data-lucide="ruler"></i>
+        <Ruler />
     </button>
     <div class="divider"></div>
     <button class="tool-btn" @click="addStructure('floor')" title="Add Floor">
-        <i data-lucide="square"></i>
+        <Square />
     </button>
     <button class="tool-btn" @click="addStructure('wall')" title="Add Wall">
-        <i data-lucide="panel-left"></i>
+        <PanelLeft />
     </button>
     <div class="divider"></div>
     <button class="tool-btn" :disabled="!store.canUndo" @click="undo" title="Undo (Cmd+Z)">
-        <i data-lucide="undo"></i>
+        <Undo />
     </button>
     <button class="tool-btn" :disabled="!store.canRedo" @click="redo" title="Redo (Cmd+Y / Cmd+Shift+Z)">
-        <i data-lucide="redo"></i>
+        <Redo />
     </button>
   </div>
 </template>

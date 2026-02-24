@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePlumberStore } from '../store/plumberStore';
+import { Focus, Eye, EyeOff } from 'lucide-vue-next';
 
 const store = usePlumberStore();
 const axes = [
@@ -42,7 +43,7 @@ const systems = [
     <div class="divider"></div>
 
     <button class="tool-btn center-btn" @click="store.centerView()" title="Center View (C)">
-        <i data-lucide="focus"></i>
+        <Focus />
     </button>
 
     <div class="divider"></div>
@@ -59,7 +60,8 @@ const systems = [
                 <button class="visibility-btn" 
                         :title="'Toggle Visibility'"
                         @click="store.toggleSystemVisibility(sys.color)">
-                    <i :data-lucide="store.hiddenSystems.has(sys.color) ? 'eye-off' : 'eye'"></i>
+                    <EyeOff v-if="store.hiddenSystems.has(sys.color)" />
+                    <Eye v-else />
                 </button>
             </div>
         </div>

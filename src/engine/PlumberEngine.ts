@@ -29,7 +29,8 @@ export class PlumberEngine {
 
     private initScene() {
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0xf1f5f9);
+        // Transparent background so CSS grid is visible
+        // this.scene.background = new THREE.Color(0xf1f5f9);
 
         const aspect = this.canvas.clientWidth / this.canvas.clientHeight;
         this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 1000);
@@ -38,6 +39,7 @@ export class PlumberEngine {
 
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
+            alpha: true,
             antialias: true,
             logarithmicDepthBuffer: false,
         });
