@@ -1137,6 +1137,7 @@ export class InteractionManager {
 
         if (e.key === 'w' || e.key === 'W') {
             this.isWireframeMode = !this.isWireframeMode;
+            this.store.isWireframeMode = this.isWireframeMode; // reflect in UI
 
             this.engine.scene.traverse((child) => {
                 if (child.userData) {

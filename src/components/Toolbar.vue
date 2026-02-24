@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { usePlumberStore } from '../store/plumberStore';
-import { MousePointer2, PenTool, Ruler, Square, PanelLeft, Undo, Redo } from 'lucide-vue-next';
+import { MousePointer2, PenTool, Ruler, Square, PanelLeft, Undo, Redo, Box, Grid2x2 } from 'lucide-vue-next';
 
 const store = usePlumberStore();
-
-// We'll dispatch an event or call store actions on these buttons later.
-// For now, we wire up the mode select buttons so they highlight correctly.
 
 function setMode(mode: 'draw' | 'select' | 'guide') {
   store.setAppMode(mode);
@@ -21,6 +18,11 @@ function undo() {
 
 function redo() {
     window.dispatchEvent(new Event('plumber-redo'));
+}
+
+function toggleViewMode() {
+    // Simulate W keydown so InteractionManager handles scene traversal
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }));
 }
 </script>
 
@@ -49,6 +51,21 @@ function redo() {
     <button class="tool-btn" :disabled="!store.canRedo" @click="redo" title="Redo (Cmd+Y / Cmd+Shift+Z)">
         <Redo />
     </button>
+    <div class="divider"></div>
+
+    <!-- ─── View Mode Badge ──────────────────────────────────────── -->
+    <button
+      class="view-mode-btn"
+      :class="{ wireframe: store.isWireframeMode }"
+      @click="toggleViewMode"
+      :title="`Toggle View Mode (W) — Currently: ${store.isWireframeMode ? 'Wireframe' : 'Object Mode'}`"
+    >
+      <span class="view-mode-icon">
+        <Grid2x2 v-if="store.isWireframeMode" :size="15" />
+        <Box v-else :size="15" />
+      </span>
+      <span class="view-mode-label">{{ store.isWireframeMode ? 'Wireframe' : 'Object Mode' }}</span>
+    </button>
   </div>
 </template>
 
@@ -64,11 +81,11 @@ function redo() {
         0 0 0 1px rgba(0, 0, 0, 0.05);
     border-radius: 8px;
     padding: 6px;
-    position: absolute; /* Floating */
+    position: absolute;
     top: 20px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 10; /* Above canvas */
+    z-index: 10;
 }
 
 .tool-btn {
@@ -104,5 +121,48 @@ function redo() {
     height: 24px;
     background-color: #e5e7eb;
     margin: 0 4px;
+}
+
+/* ─── View Mode Badge ──────────────────────────────────────── */
+.view-mode-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    height: 30px;
+    border-radius: 6px;
+    border: 1.5px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
+    white-space: nowrap;
+}
+
+.view-mode-btn:hover {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+    color: #111827;
+}
+
+.view-mode-btn.wireframe {
+    background: #1e1e2e;
+    border-color: #6366f1;
+    color: #a5b4fc;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.view-mode-btn.wireframe:hover {
+    background: #2d2d44;
+    border-color: #818cf8;
+    color: #c7d2fe;
+}
+
+.view-mode-icon {
+    display: flex;
+    align-items: center;
 }
 </style>

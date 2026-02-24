@@ -24,6 +24,9 @@ export const usePlumberStore = defineStore('plumber', {
         canUndo: false,
         canRedo: false,
 
+        // View mode (toggled by W key)
+        isWireframeMode: false,
+
         // Simple arrays/objects that don't need deep reactivity can be kept out of state, 
         // or stored as opaque objects if needed by the UI. For performance with Three.js objects,
         // we often store them outside Pinia or mark them as shallowRef if needed.

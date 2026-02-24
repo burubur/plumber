@@ -127,7 +127,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 ## 6. Anatomy of Editor
 
 ### Editing Tools
-1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures).
+1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures). Includes a persistent **View Mode Badge** displaying the current render state (`Object Mode` — solid 3D render, or `Wireframe` — pipes as lines and joints as dots). Toggling the badge (or pressing `W`) switches modes instantly and the badge reflects the change with distinct visual styling (light for Object Mode, dark/purple for Wireframe).
 2. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters, selecting mechanical fittings, or changing system colors).
 3. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, dimension inputs, and step-by-step guidance based on active states.
 
