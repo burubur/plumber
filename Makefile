@@ -1,6 +1,6 @@
 .PHONY: plumber.dev dev
 
 plumber.dev:
-	python3 -m http.server 2300
+	npm run dev
 
 dev: plumber.dev
