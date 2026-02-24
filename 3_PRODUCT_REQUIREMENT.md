@@ -28,14 +28,53 @@ The pipeline architecture relies on a hierarchy of **Components** rather than mo
 
 By adopting this Component-based structural model, we allow users to precisely pick, box-select, translate, and modify specific bottlenecks within a complex pipe network without having to delete and redraw massive sections.
 
-## 4. User Journeys & Feature Requirements
+## 4. Anatomy of Plumbing Components
+To ensure realistic representation of standard architectural plumbing systems, the following component geometries natively map to the structural nodes and segments:
+
+- **Straight Pipes (Edges):** Perfect, un-curved cylindrical tubing representing mainline routing. 
+  - **Sizing & Thickness Standards:** Real-world pipes are strictly defined by their **Nominal Pipe Size (NPS)**. In this application, generated pipes must visually and geometrically reflect standardized metrics:
+    - **Outer Diameter (OD):** Fixed dimensional width determining the pipe's overall footprint (e.g. 2.375" for a 2" NPS pipe).
+    - **Inner Diameter (ID) & Wall Thickness:** Pipes are explicitly hollow. Their internal radius is defined by subtracting the standardized wall thickness (e.g., Schedule 40, Schedule 80, or SDR 11) from the Outer Diameter. This ensures realistic fluid volume representation and accurate visual intersections when looking down open tube ends.
+- **Couplings (Default Joints):** Flat, straight cylindrical sleeves/collars (slightly wider than the pipe) connecting two perfectly co-linear straight pipes, eliminating artificial "rounded" spherical intersections on straight lines.
+- **Dynamic Elbows (Angled Joints):** Any joint deviating from a perfectly straight 180° line seamlessly generates an anatomically swept PVC-style elbow (using Bezier curves), featuring structural collars at both incident junction points. This natively handles 90°, 45°, and arbitrary routing angles.
+- **Tees:** Three-way structural intersections acting as junctions connecting branching flow perfectly parallel or orthogonally. 
+- **Crosses:** Four-way structural intersections handling intersecting flows simultaneously.
+- **Reducers:** Asymmetric conical transition joints connecting localized pipes of differing diametric widths cleanly.
+- **Valves:** Operational inline control mechanisms represented visually with a main body and a perpendicularly mounted circular control wheel handle. 
+- **End Caps (Covers):** Sealed flat ends capping a terminating pipe segment, preventing open exposure.
+- **Threaded Faucet Sockets:** End-point adapters transitioning a standard straight pipe segment into a threaded termination for faucet or fixture attachment.
+- **Taps / Faucets:** Functional output fixtures attached to terminating sockets to dispense flow.
+
+**Terminal Constraints:**
+In realistic plumbing applications, no pipe is left open-ended. Every pipe network's terminal end *must* be physically resolved using a concluding component. This dictates that any open tip should seamlessly be closed off utilizing an **End Cap (Cover)**, a **Threaded Faucet Socket**, a **Tap**, or a **Reducer** stepping into a different diameter/system.
+
+### Component Creation & Interaction Workflow
+To effortlessly build structural plumbing networks, generating elements relies on two fundamental workflows (Implicit Drawing vs. Explicit Overrides):
+
+1. **Straight Pipes (Edges)** 
+   - **How to Create:** Click on the canvas to begin routing. Move the mouse to any 3D coordinate and click again. A straight cylindrical pipe is generated seamlessly connecting the two points implicitly.
+   
+2. **Couplings (Default Joints)** 
+   - **How to Create:** Exists implicitly. When drawing a continuous line, stamping a point and continuing exactly perfectly straight forward automatically casts that midpoint node as a flat, straight coupling ring.
+   
+3. **Dynamic Elbows (Angled Joints)**
+   - **How to Create:** Exists implicitly. While drawing a pipe network, turning the route off a perfect 180° straight line (e.g., turning left, right, up, or down by 90° or 45°) forces the intersection node to mathematically generate an anatomical swept elbow bend intuitively.
+
+4. **Complex Fittings & Terminal Ends (Tees, Crosses, Valves, Reducers, Caps, Sockets, Taps)**
+   - **How to Create:** These require *Explicit Geometry Overrides*.
+   - **Step 1:** Select the overarching pipe network (Single-Click).
+   - **Step 2:** Focus directly on the specific joint, intersection, or terminal open end where the fitting should go and enter **Edit Mode** (Double-Click the joint).
+   - **Step 3:** The mechanical component is now actively targeted. Click the desired catalog button on the top-level UI Palette (e.g., "Tee", "Valve", "Reducer", "Faucet Socket", "End Cap") to instantly override the joint's geometry natively. Users should ensure every open end is manually assigned an appropriate terminal closure.
+
+## 5. User Journeys & Feature Requirements
 
 ### Journey 1: Scene & Environment Navigation
 **As a** user, **I want to** navigate the 3D space easily, **so that** I can view my design from any angle.
-- **Grid Setup:** A 3D floor grid where **1 grid square = 1 Inch**. Subdivisions dynamically fade in as the absolute camera proximity increases. Background must be transparent.
+- **Grid Setup:** A highly visible contrasting 3D floor grid where **1 grid square = 1 Inch**. Subdivisions dynamically fade in as the absolute camera proximity increases. Background must be transparent.
 - **Viewport Navigation:** Orbit (Middle-click), Pan (Right-click/Shift+Click), and Zoom (Scroll) controls.
 - **Center View:** Pressing `C` frames the camera immediately around the existing pipeline geometries. Hovering on an object and mapping the Middle-Mouse scroll wheel physically pivots the camera identically upon the hovered mesh limit natively.
 - **Ghost Wall Mode (X-Ray) [Roadmap]:** Future architectural geometry will support X-Ray states (`opacity: 0.3`, `depthWrite: false`) to ensure pipes remain visible beneath floors.
+- **Isolation / Visibility Toggles:** Complex MEP networks require layer management. Users can toggle visibility by "System Type" (e.g., Hide all Sanitary Waste to focus exclusively on routing Cold Water).
 
 ### Journey 2: Drawing & Snapping a Pipe Segment
 **As a** user, **I want to** click two points in space, **so that** a 3D pipe connects them.
@@ -44,15 +83,20 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **Axis Locking:** Pressing **`X`**, **`Y`**, or **`Z`** globally restricts active movement and edge generation to that strict dimension. Pressing **`F`** restores diagonal Free routing. UI elements natively update with badge feedback `[X]`, `[Y]`, `[Z]`.
 - **Manual Dimensioning:** While an axis is locked mid-draw, a user can type a numeric value (e.g., `-15`) and press `Enter` to forcibly draw a segment exactly 15 inches along that rigid dimension.
 - **Seamless Continual Routing:** Confirming a segment via `Enter` immediately sets up the next coordinate, allowing the user to seamlessly chain numeric segments (e.g., hit `X`, type `5`, `Enter`, hit `Z`, type `10`, `Enter`) without utilizing the mouse.
+- **Explicit Pipe Sizing & Nominal Diameters:** Users explicitly select a Nominal Pipe Size (NPS) (e.g., ½", ¾", 2") prior to drawing. Existing pipe sections can be selected in Edit Mode to instantly override or recalculate their physical geometric diameter.
+- **Flow Direction Mechanics:** Volumetric pipes imply directionality (pressure moving from source to sink). Visual flow indicators (like faint moving arrows mapped onto the pipe material) show which way fluid travels. Mechanical components like Check Valves explicitly resolve orientation against this directional flow natively.
 
 ### Journey 3: Granular Editing & Dynamic View Modes
 **As a** user, **I want to** precisely select pipeline nodes or segments, switch views to clearly see endpoints, and selectively delete them, **so that** I can correct routing mistakes logically.
 - **Dynamic View/Edit Modes:** 
-  - **View Mode (Single Click):** Clicking a pipe explicitly auto-selects the *entire* network group and renders it as thick, physical plumbing elements gently pulsing logic.
-  - **Edit Mode (Double Click):** Double-clicking an exact vertex or individual edge focuses selectively on that single element. The parent pipe instantly transforms into a thin line-and-dot structural wireframe, ensuring the user can manipulate deep junctions without mesh obstruction. Triple-clicking restores the massive select scale logically.
+  - **View Mode (Single Click):** Clicking a pipe explicitly auto-selects the *entire* overarching pipe component, isolating it for moving or global coloring.
+  - **Edit Mode (Double Click):** Double-clicking an exact vertex or individual edge focuses selectively on that precise structural element for localized fitting swaps, granular deletion, or granular dragging. 
+  - **Network Graph Mode (Triple Click):** Triple-clicking an element selects the enormous overarching connected physical pipe graph (all intersecting/joined component pipes).
 - **Box Multiple Selection:** Users can click and drag over empty screen space locking a 2D bounding rectangle selecting active elements correctly dynamically.
 - **Multi-Selection (Shift-Click):** The user can specifically hold the `Shift` key while clicking to accumulate and build multiple distinct networks, lines, or granular segments into a combined selection array seamlessly.
-- **Color Modification:** Individual segments or vertices can be painted uniquely. Selecting an exact structural element while in Edit Mode and clicking a color palette swatch instantly recolors ONLY that sub-component section permanently.- **Network Cleaving:** Deleting a joint precisely severs a solid pipeline, logically splitting the network dropping into two independent, structurally resilient pipe groups out of the ashes of the original line.
+- **Measurement Context / UI Tooltips:** Hovering over a segment actively displays a passive informational tooltip (e.g., `Length: 48" | Size: 2" | System: Cold Water`). Hovering over a vertex dynamically displays its `X, Y, Z` elevation coordinate.
+- **Logical System Groupings (Fluid Types):** Rather than blindly painting unassociated colors, users assign a network exclusively to a specific "System Type" (e.g., Cold Water [Blue], Hot Water [Red], Sanitary Waste [Green]). This logically associates pipeline sections, enforcing system-wide colors and potentially preventing invalid cross-connections natively.
+- **Network Cleaving:** Deleting a joint precisely severs a solid pipeline, logically splitting the network dropping into two independent, structurally resilient pipe groups out of the ashes of the original line.
 - **Smart Conjunctions & Fittings Swap:** Spherical ball-joints intuitively visually populate all standard structural corner points automatically. Within Edit Mode, selecting a singular vertex natively generates a floating "Fittings Catalog panel", allowing users to override the sphere geometrically embedding true mechanical components (Valves, 90° Elbows, Tees, Crosses, Reducers).
 - **Granular Drawing Undo/Redo:** Pressing `Ctrl+Z` during active multi-point line plotting does not destroy the line. It smoothly pops exactly one drawn geometric segment coordinate backwards out of the active rendering array, preserving overall path plotting velocity natively. Redo reinstantiates them logically.
 
@@ -61,7 +105,15 @@ By adopting this Component-based structural model, we allow users to precisely p
 - **Move Mode:** Pressing `M` executes physical mapping translating selected networks, components, or vertices across view space natively tracking Mouse X/Y to spatial delta.
 - **Axis constraints:** Lockingly pressing `X`, `Y`, `Z` forces manual sliding movements along an absolute specific direction exclusively. Releasing the mouse instantly regenerates connected edges resolving structurally tight geometric constraints.
 
-### Journey 5: Persistence Across Sessions
+### Journey 5: Architectural Context (Floors & Walls)
+**As a** user, **I want to** generate abstract environmental barriers, **so that** I can route my plumbing safely around physical structural bounds (like slabs, joists, or drywall).
+- **Context Geometry Generation:** The UI must provide tools to instantly generate base primitive 3D meshes representing architectural "Floors" (horizontal slabs) and "Walls" (vertical partitions).
+- **Manipulability:** Unlike grid lines, these elements are fully interactive objects within the scene. Users must be able to physically select them and perform generic transformations:
+  - **Pulling/Moving (Translate):** Dragging the object across the spatial coordinates.
+  - **Rotating:** Rotating the object radially upon its core origin axis to angle walls properly.
+  - **Resizing/Scaling (Push/Pull):** Dragging specific handles or edges on the mesh to stretch its geometric volumetric length, width, or thickness (e.g. extending a 10ft wall to 20ft dynamically).
+
+### Journey 6: Persistence Across Sessions
 **As a** user, **I want to** have my workspace automatically saved securely.
 - **Local Storage Pipeline:** Pipeline configurations heavily serialize structurally native matrices (including precise localized colors mapped by explicitly painted individual sub-components) silently onto the browser's disk continuously.
 - **Automatic Restoration:** Reloading immediately restores the full 3D pipeline network transparently retaining accurate layout architecture spanning offline usages securely without databases.
