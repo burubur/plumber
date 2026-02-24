@@ -147,7 +147,8 @@ To effortlessly build structural plumbing networks, generating elements relies o
 
 ### Shortcuts
 - **Space**: Instantly activate the global 'Select' mode and exit any active drawing states.
-- **P, X, Y, Z, F**: Rapidly switch contextual placement or axis-locking bindings natively.
+- **P, F**: Rapidly switch contextual placement or free-draw bindings natively.
+- **X, Y, Z**: Rapidly switch axis-locking bindings natively. If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis.
 - **M**: Trigger move/macro binding.
 - **W**: Switch view mode between wireframe and solid object rendering instantly.
 - **O**: Reset the 3D camera view abruptly back to the absolute center of origin.

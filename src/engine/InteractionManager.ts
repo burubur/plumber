@@ -1164,12 +1164,15 @@ export class InteractionManager {
         } else if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
             // Axis shortcuts
             if (e.key === 'x' || e.key === 'X') {
+                if (this.store.appMode === 'select') this.store.setAppMode('draw');
                 this.store.setActiveAxis('x');
                 if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [X-Axis] lock.`;
             } else if (e.key === 'y' || e.key === 'Y') {
+                if (this.store.appMode === 'select') this.store.setAppMode('draw');
                 this.store.setActiveAxis('y');
                 if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Y-Axis / Depth] lock.`;
             } else if (e.key === 'z' || e.key === 'Z') {
+                if (this.store.appMode === 'select') this.store.setAppMode('draw');
                 this.store.setActiveAxis('z');
                 if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Z-Axis / Vertical] lock.`;
             } else if (e.key === 'f' || e.key === 'F') {
