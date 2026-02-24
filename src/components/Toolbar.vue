@@ -12,6 +12,10 @@ function setMode(mode: 'draw' | 'select' | 'guide') {
   store.setAppMode(mode);
 }
 
+function addStructure(type: 'floor' | 'wall') {
+    window.dispatchEvent(new CustomEvent('add-structure', { detail: { type } }));
+}
+
 onMounted(() => {
   createIcons();
 });
@@ -29,6 +33,12 @@ onMounted(() => {
         <i data-lucide="ruler"></i>
     </button>
     <div class="divider"></div>
+    <button class="tool-btn" @click="addStructure('floor')" title="Add Floor">
+        <i data-lucide="square"></i>
+    </button>
+    <button class="tool-btn" @click="addStructure('wall')" title="Add Wall">
+        <i data-lucide="panel-left"></i>
+    </button>
   </div>
 </template>
 
