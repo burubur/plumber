@@ -214,11 +214,11 @@ export class InteractionManager {
             pts.push(new THREE.Vector3(point.x - size, point.y, point.z));
             pts.push(new THREE.Vector3(point.x + size, point.y, point.z));
         } else if (axisCode === 'y') {
-            pts.push(new THREE.Vector3(point.x, point.y, point.z - size));
-            pts.push(new THREE.Vector3(point.x, point.y, point.z + size));
-        } else if (axisCode === 'z') {
             pts.push(new THREE.Vector3(point.x, point.y - size, point.z));
             pts.push(new THREE.Vector3(point.x, point.y + size, point.z));
+        } else if (axisCode === 'z') {
+            pts.push(new THREE.Vector3(point.x, point.y, point.z - size));
+            pts.push(new THREE.Vector3(point.x, point.y, point.z + size));
         }
         const geo = new THREE.BufferGeometry().setFromPoints(pts);
         const guideMaterial = new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.5, gapSize: 0.5 });
@@ -240,18 +240,18 @@ export class InteractionManager {
             if (this.store.activeAxis === 'z' || this.store.activeAxis === 'f') {
                 this.geometryPlane.setFromNormalAndCoplanarPoint(camDir, new THREE.Vector3(0, 0, 0));
             } else {
-                this.geometryPlane.set(new THREE.Vector3(0, 1, 0), 0);
+                this.geometryPlane.set(new THREE.Vector3(0, 0, 1), 0); // Z is Up now
             }
 
             this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
             if (intersectPoint) {
                 intersectPoint.x = Math.round(intersectPoint.x);
+                intersectPoint.y = Math.round(intersectPoint.y);
                 if (this.store.activeAxis !== 'z' && this.store.activeAxis !== 'f') {
-                    intersectPoint.y = 0;
+                    intersectPoint.z = 0;
                 } else {
-                    intersectPoint.y = Math.round(intersectPoint.y);
+                    intersectPoint.z = Math.round(intersectPoint.z);
                 }
-                intersectPoint.z = Math.round(intersectPoint.z);
                 return intersectPoint;
             }
         } else {
@@ -260,10 +260,10 @@ export class InteractionManager {
                 : this.guideState.startPoint!;
 
             if (this.store.activeAxis === 'z') {
-                // VERTICAL DRAWING (Z-Axis UI Lock mapped to Three.js Y-Axis)
+                // VERTICAL DRAWING (Z-Axis UI Lock mapped to Z-Axis natively)
                 const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
-                camDir.y = 0;
-                if (camDir.lengthSq() < 0.001) camDir.set(0, 0, 1);
+                camDir.z = 0;
+                if (camDir.lengthSq() < 0.001) camDir.set(0, 1, 0);
                 camDir.normalize();
 
                 const vertPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, lastPt);
@@ -271,19 +271,19 @@ export class InteractionManager {
 
                 if (intersectPoint) {
                     intersectPoint.x = lastPt.x; // Lock X
-                    intersectPoint.z = lastPt.z; // Lock Z
-                    intersectPoint.y = Math.round(intersectPoint.y); // Snap Y
+                    intersectPoint.y = lastPt.y; // Lock Y
+                    intersectPoint.z = Math.round(intersectPoint.z); // Snap Z
                     return intersectPoint;
                 }
             } else if (this.store.activeAxis === 'f') {
                 // FREE DRAWING
                 const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
-                if (Math.abs(camDir.y) > 0.8) {
-                    camDir.set(0, Math.sign(camDir.y || 1), 0);
-                } else if (Math.abs(camDir.x) > Math.abs(camDir.z)) {
+                if (Math.abs(camDir.z) > 0.8) {
+                    camDir.set(0, 0, Math.sign(camDir.z || 1));
+                } else if (Math.abs(camDir.x) > Math.abs(camDir.y)) {
                     camDir.set(Math.sign(camDir.x || 1), 0, 0);
                 } else {
-                    camDir.set(0, 0, Math.sign(camDir.z || 1));
+                    camDir.set(0, Math.sign(camDir.y || 1), 0);
                 }
                 const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, lastPt);
                 this.raycaster.ray.intersectPlane(dragPlane, intersectPoint);
@@ -295,18 +295,18 @@ export class InteractionManager {
                     return intersectPoint;
                 }
             } else {
-                // HORIZONTAL DRAWING (X or Y Axis UI Lock mapped to Three.js X or Z)
-                this.geometryPlane.set(new THREE.Vector3(0, 1, 0), 0);
-                this.geometryPlane.constant = -lastPt.y;
+                // HORIZONTAL DRAWING (X or Y Axis UI Lock)
+                this.geometryPlane.set(new THREE.Vector3(0, 0, 1), 0);
+                this.geometryPlane.constant = -lastPt.z;
                 this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
 
                 if (intersectPoint) {
-                    intersectPoint.y = lastPt.y;
+                    intersectPoint.z = lastPt.z;
                     intersectPoint.x = Math.round(intersectPoint.x);
-                    intersectPoint.z = Math.round(intersectPoint.z);
+                    intersectPoint.y = Math.round(intersectPoint.y);
 
                     if (this.store.activeAxis === 'x') {
-                        intersectPoint.z = lastPt.z; // Lock Z axis
+                        intersectPoint.y = lastPt.y; // Lock Y axis
                     } else if (this.store.activeAxis === 'y') {
                         intersectPoint.x = lastPt.x; // Lock X axis
                     }
@@ -672,36 +672,19 @@ export class InteractionManager {
                     const val = parseFloat(this.store.lengthBuffer);
                     if (!isNaN(val)) {
                         const dir = new THREE.Vector3().copy(pt).sub(this.guideState.startPoint);
+                        finalPt.copy(this.guideState.startPoint);
                         if (this.store.activeAxis === 'x') {
-                            if (Math.abs(dir.y) > Math.abs(dir.z)) {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.y += (Math.sign(dir.y) || 1) * val;
-                            } else {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.z += (Math.sign(dir.z) || 1) * val;
-                            }
+                            finalPt.x += (Math.sign(dir.x) || 1) * val;
                         } else if (this.store.activeAxis === 'y') {
-                            if (Math.abs(dir.y) > Math.abs(dir.x)) {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.y += (Math.sign(dir.y) || 1) * val;
-                            } else {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.x += (Math.sign(dir.x) || 1) * val;
-                            }
+                            finalPt.y += (Math.sign(dir.y) || 1) * val;
                         } else if (this.store.activeAxis === 'z') {
-                            if (Math.abs(dir.z) > Math.abs(dir.x)) {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.z += (Math.sign(dir.z) || 1) * val;
-                            } else {
-                                finalPt.copy(this.guideState.startPoint);
-                                finalPt.x += (Math.sign(dir.x) || 1) * val;
-                            }
+                            finalPt.z += (Math.sign(dir.z) || 1) * val;
                         }
                     }
                 } else {
-                    if (this.store.activeAxis === 'x') finalPt.x = this.guideState.startPoint.x;
-                    if (this.store.activeAxis === 'y') finalPt.z = this.guideState.startPoint.z;
-                    if (this.store.activeAxis === 'z') finalPt.y = this.guideState.startPoint.y;
+                    if (this.store.activeAxis === 'x') { finalPt.y = this.guideState.startPoint.y; finalPt.z = this.guideState.startPoint.z; }
+                    if (this.store.activeAxis === 'y') { finalPt.x = this.guideState.startPoint.x; finalPt.z = this.guideState.startPoint.z; }
+                    if (this.store.activeAxis === 'z') { finalPt.x = this.guideState.startPoint.x; finalPt.y = this.guideState.startPoint.y; }
                 }
 
                 if (this.guideState.ghostLine) {
@@ -711,9 +694,9 @@ export class InteractionManager {
                 this.guideState.ghostLine = this.buildInfiniteLine(finalPt, this.store.activeAxis);
                 this.engine.scene.add(this.guideState.ghostLine);
 
-                const dist = (this.store.activeAxis === 'x') ? Math.hypot(finalPt.y - this.guideState.startPoint.y, finalPt.z - this.guideState.startPoint.z)
-                    : (this.store.activeAxis === 'y') ? Math.hypot(finalPt.y - this.guideState.startPoint.y, finalPt.x - this.guideState.startPoint.x)
-                        : Math.hypot(finalPt.x - this.guideState.startPoint.x, finalPt.z - this.guideState.startPoint.z);
+                const dist = (this.store.activeAxis === 'x') ? Math.abs(finalPt.x - this.guideState.startPoint.x)
+                    : (this.store.activeAxis === 'y') ? Math.abs(finalPt.y - this.guideState.startPoint.y)
+                        : Math.abs(finalPt.z - this.guideState.startPoint.z);
 
                 this.store.lengthBuffer = dist.toFixed(2);
                 this.lastIntersectPoint = finalPt.clone();

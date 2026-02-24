@@ -152,7 +152,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **X, Y, Z**: Rapidly switch axis-locking bindings natively. If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis.
 - **M**: Trigger move/macro binding.
 - **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color.
-- **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space.
+- **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space. The axes follow a strict SketchUp orientation natively: `Z` (Blue) points straight UP representing elevation, `X` (Red) spans Right, and `Y` (Green) spans Forward.
 - **O**: Reset the 3D camera view abruptly back to the absolute center of origin.
 
 ## 7. Competitor Landscape & Strategy
