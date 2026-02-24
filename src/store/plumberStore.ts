@@ -12,6 +12,7 @@ export const usePlumberStore = defineStore('plumber', {
         tooltipVisible: false,
         tooltipPosition: { x: 0, y: 0 },
         tooltipText: '',
+        hasVertexSelected: false,
 
         // UI state
         activeAxis: 'x' as 'x' | 'y' | 'z' | 'f',
@@ -52,7 +53,7 @@ export const usePlumberStore = defineStore('plumber', {
             this.activeAxis = axis;
         },
         centerView() {
-            // Placeholder: Center camera via Engine later
+            window.dispatchEvent(new CustomEvent('plumber-center-view'));
         }
     }
 });

@@ -64,6 +64,7 @@ export class InteractionManager {
         this.performUndo = this.performUndo.bind(this);
         this.performRedo = this.performRedo.bind(this);
         this.onContextMenu = this.onContextMenu.bind(this);
+        this.centerView = this.centerView.bind(this);
 
         window.addEventListener('pointermove', this.onPointerMove);
         window.addEventListener('pointerdown', this.onPointerDown);
@@ -74,6 +75,7 @@ export class InteractionManager {
         window.addEventListener('add-structure', this.handleAddStructure as EventListener);
         window.addEventListener('plumber-undo', this.performUndo);
         window.addEventListener('plumber-redo', this.performRedo);
+        window.addEventListener('plumber-center-view', this.centerView);
 
         // State Manager initialization must happen after other setups so arrays are ready
         setTimeout(() => {
@@ -116,6 +118,38 @@ export class InteractionManager {
         if (!val && this.stateManager) {
             this.stateManager.saveState();
         }
+    }
+
+    private centerView() {
+        if (this.drawState.allPipes.length === 0 && this.buildStructures.length === 0) {
+            this.engine.camera.position.set(10, 10, 10);
+            this.engine.controls.target.set(0, 0, 0);
+        } else {
+            const box = new THREE.Box3();
+            this.drawState.allPipes.forEach(p => box.expandByObject(p));
+            this.buildStructures.forEach(b => box.expandByObject(b));
+
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+
+            const size = new THREE.Vector3();
+            box.getSize(size);
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = this.engine.camera.fov * (Math.PI / 180);
+
+            let dist = Math.abs(maxDim / Math.sin(fov / 2));
+            if (dist < 5) dist = 5; // minimum distance
+
+            this.engine.camera.position.copy(center).add(new THREE.Vector3(dist, dist, dist));
+            this.engine.controls.target.copy(center);
+        }
+        this.engine.camera.updateProjectionMatrix();
+        this.engine.controls.update();
+    }
+
+    private updateSelectionState() {
+        this.store.hasVertexSelected = this.selectedElements.some(el => el.type === 'vertex');
     }
 
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
@@ -379,6 +413,7 @@ export class InteractionManager {
                             });
                         }
                         this.engine.transformControl.attach(targetGroup);
+                        this.updateSelectionState();
                     }
                 }
                 if (this.selectedElements.length > 0) {
@@ -403,6 +438,7 @@ export class InteractionManager {
                         object: hitObj
                     });
                     this.engine.transformControl.attach(hitObj);
+                    this.updateSelectionState();
                     return;
                 }
 
@@ -428,6 +464,7 @@ export class InteractionManager {
 
                 this.engine.transformControl.attach(targetGroup);
                 this.store.statusText = `Status: Object Selected.`;
+                this.updateSelectionState();
             } else if (!this.justDraggedGizmo) {
                 if (!event.shiftKey) {
                     this.selectedElements = [];
@@ -444,6 +481,7 @@ export class InteractionManager {
                     this.selectionBoxEl.style.width = '0px';
                     this.selectionBoxEl.style.height = '0px';
                 }
+                this.updateSelectionState();
             }
         }
     }
@@ -676,6 +714,7 @@ export class InteractionManager {
             } else if (!event.shiftKey) {
                 this.store.statusText = "Status: Selection cleared.";
             }
+            this.updateSelectionState();
         }
     }
 
@@ -686,6 +725,7 @@ export class InteractionManager {
             } else if (this.store.appMode === 'select') {
                 this.selectedElements = [];
                 this.engine.transformControl.detach();
+                this.updateSelectionState();
             }
         }
 
@@ -739,6 +779,7 @@ export class InteractionManager {
 
                     this.selectedElements = [];
                     this.engine.transformControl.detach();
+                    this.updateSelectionState();
                     if (this.stateManager) this.stateManager.saveState();
                     this.store.statusText = `Status: Exploded ${groupsToProcess.size} networks into independent segments.`;
                 }
@@ -768,6 +809,7 @@ export class InteractionManager {
                 });
                 this.selectedElements = [];
                 this.engine.transformControl.detach();
+                this.updateSelectionState();
                 this.store.statusText = 'Status: Selected objects deleted.';
                 if (this.stateManager) this.stateManager.saveState();
                 return;
@@ -890,6 +932,8 @@ export class InteractionManager {
                 this.store.setAppMode('select');
             } else if (e.key === 't' || e.key === 'T') {
                 this.store.setAppMode('guide');
+            } else if (e.key === 'c' || e.key === 'C') {
+                this.centerView();
             }
         }
 
@@ -906,6 +950,7 @@ export class InteractionManager {
         window.removeEventListener('add-structure', this.handleAddStructure as EventListener);
         window.removeEventListener('plumber-undo', this.performUndo);
         window.removeEventListener('plumber-redo', this.performRedo);
+        window.removeEventListener('plumber-center-view', this.centerView);
 
         if (this.selectionBoxEl?.parentNode) {
             this.selectionBoxEl.parentNode.removeChild(this.selectionBoxEl);
@@ -937,6 +982,13 @@ export class InteractionManager {
                 if (detail.radius) {
                     // Radius applies to the entire group in our geometry model right now
                     group.pipeRadius = detail.radius;
+                }
+
+                if (detail.fitting !== undefined) {
+                    if (sel.type === 'vertex' && sel.index !== undefined) {
+                        if (!group.metaMap.vertex[sel.index]) group.metaMap.vertex[sel.index] = {};
+                        group.metaMap.vertex[sel.index].fitting = detail.fitting;
+                    }
                 }
 
                 groupsToRebuild.add(sel.pipeGroup);
@@ -975,6 +1027,8 @@ export class InteractionManager {
                 });
             }
         });
+
+        this.updateSelectionState();
 
         if (this.stateManager) this.stateManager.saveState();
     }
