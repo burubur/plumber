@@ -120,7 +120,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Automatic Restoration:** Reloading immediately restores the full 3D pipeline network transparently retaining accurate layout architecture spanning offline usages securely without databases.
 
 ## 5. UI/UX Canvas Requirements
-- **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. Utilizes specifically bound `THREE.GridHelper()` math preserving native infinite looping horizons safely.
+- **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. The ground and vertical reference planes use shader-based perceived-infinite grids (single quads with GLSL math) for maximum performance — no geometry subdivisions regardless of scene extent.
 - **UI Overlay:** Excalidraw-like rounded corner styling dropping light shadows, grouping top tool actions compactly with SVG Lucide icon paths, scaling robust UI components responsive natively avoiding canvas interruptions.
 - **Cursor Feedback:** The cursor feels responsive providing dynamic context cues representing active bounds (crosshairs, pointers) natively.
 - **Selection State Feedback:** A selected object dynamically oscillates its opacity (blinking smoothly between 60% and 100%) to provide unambiguous visual distinction against the background and non-selected geometry.
@@ -145,16 +145,16 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene, utilizing the precise location of the mouse cursor as the physical focal zoom center rather than sliding broadly into the middle of the render window.
 
 **Trackpad Gestures (macOS — Blender-identical):**
-- **Two-Finger Swipe** (no modifier): **Trackball Orbit** — freely rotates the camera around the active pivot target in any direction, with no fixed world "up" pole. The camera's own up vector rotates with the motion, enabling full 360° movement in all directions without locking or flipping. Horizontal swipe rotates around the camera's current up axis; vertical swipe rotates around the camera's current right axis.
+- **Two-Finger Swipe** (no modifier): **Trackball Orbit** — freely rotates the camera around the **active orbit pivot** in any direction, with no fixed world "up" pole. The camera's own up vector rotates with the motion, enabling full 360° movement without locking or flipping. Horizontal swipe rotates around the camera's current up axis; vertical swipe rotates around the camera's current right axis. **The orbit pivot is automatically updated whenever the user clicks an object** — it glides smoothly to the bounding-box centre of the clicked pipe group, or the exact ray-hit point for structures and guides, so subsequent orbits naturally circle whatever was clicked.
 - **Pinch In / Out**: Zoom toward the mouse cursor position precisely (equivalent to scroll wheel zoom).
 - **Shift + Two-Finger Swipe**: Pan the camera laterally across the horizontal and vertical canvas planes (equivalent to Blender's Shift + Middle Mouse drag).
 - **Cmd + Two-Finger Swipe**: **Lookaround Mode** — the camera position stays completely frozen in space while only the view direction rotates in-place (FPS first-person look). Horizontal swipe sweeps the view left/right around the world Z-up axis; vertical swipe tilts the view up/down around the camera's own right axis. Useful for surveying the scene from a fixed vantage point without moving through space.
 - **Three-Finger Swipe**: **Turntable Orbit** — orbits the camera around the pivot using cylindrical Z-up math (azimuth + elevation), while gently snapping `camera.up` back toward world Z with each frame. This acts as a self-correcting realignment tool: after getting disoriented from free trackball rotation, three-finger swiping naturally restores a readable "world looks up" orientation as you orbit.
 
 ### Space View
-- **Infinite-Alike Horizontal Grid**: A visual foundational base with enhanced visibility — darker center-axis color (`#4b6a8a`) and stronger grid line color (`#8fafc8`) at `75%` opacity, ensuring the ground plane is clearly readable at all zoom levels.
-- **Infinite-Alike Vertical Grid**: Secondary vertical reference planes (XZ and YZ) rendered at `18%` opacity — visible enough to provide 3D depth cues without overpowering the scene.
-- **Guidelines**: Temporary, conditionally visible infinity-lines extending out from active nodes/axes precisely indicating alignment projections while drawing routes or translating.
+- **Perceived-Infinite Horizontal Grid**: A shader-based full-plane grid drawn by a single GLSL fragment shader (2 triangles, zero geometry subdivisions). Grid lines are computed per-pixel using screen-space derivatives (`fwidth`), giving crisp anti-aliased lines at any zoom level. Two grid levels are always visible: a fine **1-unit grid** and a coarser **10-unit grid** for scale reference. Grid fades smoothly with distance so it never shows a hard edge, and auto-scales its fade radius as the camera zooms out. The horizontal grid (XY plane, Z=0) carries colored axis lines: **X = red**, **Y = green**.
+- **Perceived-Infinite Vertical Grids**: Two secondary vertical reference planes (XZ and YZ) rendered with the same shader at reduced opacity (~18%). The XZ plane carries a blue **Z-axis** line at the origin.
+- **Guidelines**: Temporary, conditionally visible infinity-lines extending from active nodes/axes indicating alignment projections while drawing or translating.
 
 ### Shortcuts
 - **Cmd/Ctrl + A**: Select all non-hidden objects identically representing the current rendering view.
@@ -164,7 +164,7 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **M**: Trigger move/macro binding.
 - **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color.
 - **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space. The axes follow a strict SketchUp orientation natively: `Z` (Blue) points straight UP representing elevation, `X` (Red) spans Right, and `Y` (Green) spans Forward.
-- **O**: Reset the 3D camera view abruptly back to the absolute center of origin.
+- **O**: **Smoothly reset the 3D camera to the isometric home view.** The camera glides to position `(10, 10, 10)` while the orbit pivot glides to world origin `(0, 0, 0)` via exponential-decay animation (~30 frames). `camera.up` is restored to `(0, 0, 1)` immediately so the X/Y/Z axes read correctly during and after the transition. The home position shows all three axes at equal proportion — no axis is foreshortened.
 
 ## 7. Competitor Landscape & Strategy
 Analyzing tools exactly like **VBO Piping / VBO MEP Pro 3** within SketchUp natively presents demand spanning MEP plugin utilities generating pipes structurally. However, these explicitly enforce massive desktop prerequisites relying on strictly dual-stage "draw lines -> click convert to pipes" sequences dragging speed workflows drastically.
