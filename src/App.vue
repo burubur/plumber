@@ -21,10 +21,10 @@ body, html {
   padding: 0;
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: #f8fafc;
+  background-color: #f1f5f9;
   background-image:
-      linear-gradient(#e2e8f0 1px, transparent 1px),
-      linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+      linear-gradient(#c8d5e4 1px, transparent 1px),
+      linear-gradient(90deg, #c8d5e4 1px, transparent 1px);
   background-size: 20px 20px;
   color: #0f172a;
 }

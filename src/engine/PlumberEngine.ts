@@ -305,21 +305,21 @@ export class PlumberEngine {
         const size = 2000;
         const divisions = 2000;
 
-        this.gridHorizontal = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        this.gridHorizontal = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
         this.gridHorizontal.rotation.x = Math.PI / 2;
         (this.gridHorizontal.material as THREE.Material).transparent = true;
-        (this.gridHorizontal.material as THREE.Material).opacity = 0.5;
+        (this.gridHorizontal.material as THREE.Material).opacity = 0.75;
         this.scene.add(this.gridHorizontal);
 
-        this.gridVerticalXZ = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        this.gridVerticalXZ = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
         (this.gridVerticalXZ.material as THREE.Material).transparent = true;
-        (this.gridVerticalXZ.material as THREE.Material).opacity = 0.08;
+        (this.gridVerticalXZ.material as THREE.Material).opacity = 0.18;
         this.scene.add(this.gridVerticalXZ);
 
-        this.gridVerticalYZ = new THREE.GridHelper(size, divisions, 0x94a3b8, 0xcbd5e1);
+        this.gridVerticalYZ = new THREE.GridHelper(size, divisions, 0x4b6a8a, 0x8fafc8);
         this.gridVerticalYZ.rotation.z = Math.PI / 2;
         (this.gridVerticalYZ.material as THREE.Material).transparent = true;
-        (this.gridVerticalYZ.material as THREE.Material).opacity = 0.08;
+        (this.gridVerticalYZ.material as THREE.Material).opacity = 0.18;
         this.scene.add(this.gridVerticalYZ);
 
         // Core axes reference indicators logic
