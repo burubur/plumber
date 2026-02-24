@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { PlumberEngine } from '../engine/PlumberEngine';
-import { usePlumberStore } from '../store/plumberStore';
 
-const canvasContainer = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 
 let engine: PlumberEngine | null = null;
-const store = usePlumberStore(); // Pinia global state store
 
 onMounted(() => {
   if (canvasRef.value) {

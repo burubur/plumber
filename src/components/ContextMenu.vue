@@ -27,13 +27,13 @@ const sizes = [
 
 function selectColor(color: string) {
     store.setPipeColor(color);
-    // TODO: dispatch event to update geometry
+    window.dispatchEvent(new CustomEvent('update-pipe-properties', { detail: { color } }));
     store.contextMenuActive = false;
 }
 
 function selectSize(size: number) {
     store.setPipeRadius(size);
-    // TODO: dispatch event to update geometry
+    window.dispatchEvent(new CustomEvent('update-pipe-properties', { detail: { radius: size } }));
     store.contextMenuActive = false;
 }
 </script>

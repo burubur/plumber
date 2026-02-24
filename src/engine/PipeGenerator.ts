@@ -32,6 +32,8 @@ export function createStraightPipeMesh(
     group.materialColor = hexColor;
     // @ts-ignore
     group.pipeRadius = radius;
+    // @ts-ignore
+    group.metaMap = metaMap;
 
     // PRD: Pipe rendered explicitly hollow with actual wall thickness
     const shape = new THREE.Shape();
@@ -53,8 +55,8 @@ export function createStraightPipeMesh(
         const dirOut = new THREE.Vector3();
 
         if (vFitting === 'joint' && i > 0 && i < points.length - 1) {
-            dirIn.subVectors(points[i], points[i - 1]).normalize();
-            dirOut.subVectors(points[i + 1], points[i]).normalize();
+            dirIn.subVectors(points[i]!, points[i - 1]!).normalize();
+            dirOut.subVectors(points[i + 1]!, points[i]!).normalize();
             // Any deviation from a straight line (dot product near 1) triggers an elbow
             if (dirIn.dot(dirOut) < 0.99) {
                 vFitting = 'elbow';
@@ -62,8 +64,8 @@ export function createStraightPipeMesh(
         } else if (vFitting === 'elbow90' || vFitting === 'elbow') {
             vFitting = 'elbow'; // normalize legacy save states
             if (i > 0 && i < points.length - 1) {
-                dirIn.subVectors(points[i], points[i - 1]).normalize();
-                dirOut.subVectors(points[i + 1], points[i]).normalize();
+                dirIn.subVectors(points[i]!, points[i - 1]!).normalize();
+                dirOut.subVectors(points[i + 1]!, points[i]!).normalize();
             } else {
                 // Failsafe for end points forced to elbow
                 dirIn.set(1, 0, 0);
@@ -73,8 +75,8 @@ export function createStraightPipeMesh(
 
         if (vFitting === 'elbow') {
             const bSize = radius * 1.5;
-            const d1 = i > 0 ? points[i].distanceTo(points[i - 1]) : Infinity;
-            const d2 = i < points.length - 1 ? points[i].distanceTo(points[i + 1]) : Infinity;
+            const d1 = i > 0 ? points[i]!.distanceTo(points[i - 1]!) : Infinity;
+            const d2 = i < points.length - 1 ? points[i]!.distanceTo(points[i + 1]!) : Infinity;
             if (d1 < bSize || d2 < bSize) {
                 vFitting = 'joint';
             }
@@ -97,12 +99,12 @@ export function createStraightPipeMesh(
         } else if (vFitting === 'reducer') {
             jointGeo = new THREE.ConeGeometry(radius * 1.5, radius * 3, 16);
             mesh = new THREE.Mesh(jointGeo, mat);
-            if (i < points.length - 1 && points[i + 1]) {
-                mesh.lookAt(points[i + 1]);
-            } else if (i > 0 && points[i - 1]) {
+            if (i < points.length - 1 && points[i + 1]!) {
+                mesh.lookAt(points[i + 1]!);
+            } else if (i > 0 && points[i - 1]!) {
                 // lookAt uses world coordinates implicitly if added to scene, but here we just point
                 // Assuming points[i-1] is local space or we do pure rotation after
-                mesh.lookAt(points[i - 1]);
+                mesh.lookAt(points[i - 1]!);
                 mesh.rotateX(Math.PI);
             }
         } else if (vFitting === 'faucetSocket') {
@@ -128,10 +130,10 @@ export function createStraightPipeMesh(
             mesh.add(threadBase);
 
             // Orient directly OUTWARD from the pipe end
-            if (i > 0 && points[i - 1]) {
-                mesh.lookAt(points[i].clone().add(dirIn));
-            } else if (i < points.length - 1 && points[i + 1]) {
-                mesh.lookAt(points[i].clone().sub(dirOut));
+            if (i > 0 && points[i - 1]!) {
+                mesh.lookAt(points[i]!.clone().add(dirIn));
+            } else if (i < points.length - 1 && points[i + 1]!) {
+                mesh.lookAt(points[i]!.clone().sub(dirOut));
             }
         } else if (vFitting === 'elbow') {
             mesh = new THREE.Group();
@@ -217,9 +219,9 @@ export function createStraightPipeMesh(
             mesh.add(capFace);
 
             if (dirOut.lengthSq() > 0.1) {
-                mesh.lookAt(points[i].clone().sub(dirOut));
+                mesh.lookAt(points[i]!.clone().sub(dirOut));
             } else if (dirIn.lengthSq() > 0.1) {
-                mesh.lookAt(points[i].clone().add(dirIn));
+                mesh.lookAt(points[i]!.clone().add(dirIn));
             }
         } else {
             // Create an invisible sphere solely for double-click hit detection ensuring standard hollow tubes don't have overlapping physical geometries rendered
@@ -228,13 +230,13 @@ export function createStraightPipeMesh(
         }
 
         if (mesh) {
-            mesh.position.copy(points[i]);
+            mesh.position.copy(points[i]!);
             mesh.userData = { type: 'vertex', index: i, color: vColor, fitting: vFitting };
             group.add(mesh);
         }
 
         if (i < points.length - 1) {
-            const distance = points[i].distanceTo(points[i + 1]);
+            const distance = points[i]!.distanceTo(points[i + 1]!);
             if (distance === 0) continue;
 
             let startOffset = 0;
@@ -242,8 +244,8 @@ export function createStraightPipeMesh(
 
             let nextFitting = metaMap.vertex[i + 1]?.fitting || 'joint';
             if (nextFitting === 'joint' && i + 1 > 0 && i + 1 < points.length - 1) {
-                const nDirIn = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
-                const nDirOut = new THREE.Vector3().subVectors(points[i + 2], points[i + 1]).normalize();
+                const nDirIn = new THREE.Vector3().subVectors(points[i + 1]!, points[i]!).normalize();
+                const nDirOut = new THREE.Vector3().subVectors(points[i + 2]!, points[i + 1]!).normalize();
                 if (nDirIn.dot(nDirOut) < 0.99) {
                     nextFitting = 'elbow';
                 }
@@ -253,8 +255,8 @@ export function createStraightPipeMesh(
 
             if (nextFitting === 'elbow') {
                 const bSize = radius * 1.5;
-                const nd1 = points[i + 1].distanceTo(points[i]);
-                const nd2 = (i + 2 < points.length) ? points[i + 1].distanceTo(points[i + 2]) : Infinity;
+                const nd1 = points[i + 1]!.distanceTo(points[i]!);
+                const nd2 = (i + 2 < points.length) ? points[i + 1]!.distanceTo(points[i + 2]!) : Infinity;
                 if (nd1 < bSize || nd2 < bSize) {
                     nextFitting = 'joint';
                 }
@@ -270,10 +272,10 @@ export function createStraightPipeMesh(
                 segment.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset };
 
                 segment.scale.set(1, 1, activeDistance);
-                const dir = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
-                const centerPos = points[i].clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
+                const dir = new THREE.Vector3().subVectors(points[i + 1]!, points[i]!).normalize();
+                const centerPos = points[i]!.clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
                 segment.position.copy(centerPos);
-                segment.lookAt(points[i + 1]);
+                segment.lookAt(points[i + 1]!);
                 group.add(segment);
             }
         }

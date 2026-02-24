@@ -25,7 +25,7 @@ export class InteractionManager {
         ghostLine: null as THREE.LineSegments | null
     };
 
-    private lastIntersectPoint: THREE.Vector3 | null = null;
+    // private lastIntersectPoint: THREE.Vector3 | null = null;
 
     // Extracted selection box variables
     private isBoxSelecting = false;
@@ -56,11 +56,13 @@ export class InteractionManager {
         this.onPointerDown = this.onPointerDown.bind(this);
         this.onPointerUp = this.onPointerUp.bind(this);
         this.onKeyDown = this.onKeyDown.bind(this);
+        this.handlePipePropertiesUpdate = this.handlePipePropertiesUpdate.bind(this);
 
         window.addEventListener('pointermove', this.onPointerMove);
         window.addEventListener('pointerdown', this.onPointerDown);
         window.addEventListener('pointerup', this.onPointerUp);
         window.addEventListener('keydown', this.onKeyDown);
+        window.addEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
     }
 
     private justDraggedGizmo = false;
@@ -68,6 +70,7 @@ export class InteractionManager {
         this.justDraggedGizmo = val;
     }
 
+    /*
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
         const size = 10000;
         const pts = [];
@@ -88,6 +91,7 @@ export class InteractionManager {
         line.computeLineDistances();
         return line;
     }
+    */
 
     private getIntersectPoint(event: PointerEvent): THREE.Vector3 | null {
         this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -153,8 +157,12 @@ export class InteractionManager {
     }
 
     private onPointerDown(event: PointerEvent) {
-        if ((event.target as HTMLElement).closest('.excalidraw-toolbar') || (event.target as HTMLElement).closest('.excalidraw-panel')) {
+        if ((event.target as HTMLElement).closest('.excalidraw-toolbar') || (event.target as HTMLElement).closest('.excalidraw-panel') || (event.target as HTMLElement).closest('#context-menu')) {
             return;
+        }
+
+        if (this.store.contextMenuActive && event.button === 0) {
+            this.store.contextMenuActive = false;
         }
 
         if (this.store.appMode === 'draw') {
@@ -194,8 +202,6 @@ export class InteractionManager {
                 this.engine.scene.add(this.drawState.activePipe);
             }
         } else if (this.store.appMode === 'select') {
-            if (event.button !== 0) return;
-
             this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
             this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
             this.raycaster.setFromCamera(this.mouse, this.engine.camera);
@@ -206,16 +212,46 @@ export class InteractionManager {
             });
 
             const intersects = this.raycaster.intersectObjects(selectableMeshes, false);
+
+            if (event.button === 2) {
+                if (intersects.length > 0) {
+                    let hitObj = intersects[0]!.object as THREE.Mesh;
+                    const group = hitObj.parent as THREE.Group;
+                    const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
+
+                    if (!this.selectedElements.some(e => e.pipeGroup === targetGroup)) {
+                        this.selectedElements = [];
+                        targetGroup.children.forEach(child => {
+                            if (child.userData && child.userData.type) {
+                                this.selectedElements.push({
+                                    pipeGroup: targetGroup,
+                                    type: child.userData.type,
+                                    index: child.userData.index,
+                                    startIndex: child.userData.startIndex,
+                                    endIndex: child.userData.endIndex
+                                });
+                            }
+                        });
+                        this.engine.transformControl.attach(targetGroup);
+                    }
+                }
+                if (this.selectedElements.length > 0) {
+                    this.store.contextMenuActive = true;
+                    this.store.contextMenuPosition = { x: event.clientX, y: event.clientY };
+                }
+                return;
+            }
+
+            if (event.button !== 0) return;
+
             if (intersects.length > 0) {
-                let hitObj = intersects[0].object as THREE.Mesh;
+                let hitObj = intersects[0]!.object as THREE.Mesh;
                 if (!event.shiftKey) {
                     this.selectedElements = [];
                     this.engine.transformControl.detach();
                 }
 
                 const group = hitObj.parent as THREE.Group;
-
-                // Select the whole pipe network segment
                 const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
 
                 targetGroup.children.forEach(child => {
@@ -233,14 +269,42 @@ export class InteractionManager {
                 this.engine.transformControl.attach(targetGroup);
                 this.store.statusText = `Status: Object Selected.`;
             } else if (!this.justDraggedGizmo) {
-                this.selectedElements = [];
-                this.engine.transformControl.detach();
-                this.store.statusText = "Status: Selection cleared.";
+                if (!event.shiftKey) {
+                    this.selectedElements = [];
+                    this.engine.transformControl.detach();
+                    this.store.statusText = "Status: Selection cleared.";
+                }
+
+                this.isBoxSelecting = true;
+                this.boxStartPos = { x: event.clientX, y: event.clientY };
+                if (this.selectionBoxEl) {
+                    this.selectionBoxEl.style.display = 'block';
+                    this.selectionBoxEl.style.left = this.boxStartPos.x + 'px';
+                    this.selectionBoxEl.style.top = this.boxStartPos.y + 'px';
+                    this.selectionBoxEl.style.width = '0px';
+                    this.selectionBoxEl.style.height = '0px';
+                }
             }
         }
     }
 
     private onPointerMove(event: PointerEvent) {
+        if (this.isBoxSelecting && this.selectionBoxEl) {
+            const currentX = event.clientX;
+            const currentY = event.clientY;
+
+            const left = Math.min(this.boxStartPos.x, currentX);
+            const top = Math.min(this.boxStartPos.y, currentY);
+            const width = Math.abs(currentX - this.boxStartPos.x);
+            const height = Math.abs(currentY - this.boxStartPos.y);
+
+            this.selectionBoxEl.style.left = left + 'px';
+            this.selectionBoxEl.style.top = top + 'px';
+            this.selectionBoxEl.style.width = width + 'px';
+            this.selectionBoxEl.style.height = height + 'px';
+            return;
+        }
+
         if (this.store.appMode !== 'draw' || this.drawState.points.length === 0) return;
 
         const pt = this.getIntersectPoint(event);
@@ -265,7 +329,68 @@ export class InteractionManager {
     }
 
     private onPointerUp(event: PointerEvent) {
-        // Future Box Selection implementation
+        if (this.store.appMode === 'select' && this.isBoxSelecting) {
+            this.isBoxSelecting = false;
+            if (this.selectionBoxEl) {
+                this.selectionBoxEl.style.display = 'none';
+            }
+
+            const minX = Math.min(this.boxStartPos.x, event.clientX);
+            const maxX = Math.max(this.boxStartPos.x, event.clientX);
+            const minY = Math.min(this.boxStartPos.y, event.clientY);
+            const maxY = Math.max(this.boxStartPos.y, event.clientY);
+
+            if (maxX - minX < 5 || maxY - minY < 5) return;
+
+            if (!event.shiftKey) {
+                this.selectedElements = [];
+                this.engine.transformControl.detach();
+            }
+
+            const newlySelectedGroups = new Set<THREE.Group>();
+            const tempVector = new THREE.Vector3();
+
+            this.drawState.allPipes.forEach(group => {
+                let isInBox = false;
+                for (const child of group.children) {
+                    if (child.userData.type === 'vertex') {
+                        tempVector.copy(child.position);
+                        tempVector.project(this.engine.camera);
+
+                        let screenX = (tempVector.x * 0.5 + 0.5) * window.innerWidth;
+                        let screenY = -(tempVector.y * 0.5 - 0.5) * window.innerHeight;
+
+                        if (tempVector.z <= 1 && screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY) {
+                            isInBox = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (isInBox) {
+                    group.children.forEach(child => {
+                        if (child.userData && child.userData.type) {
+                            this.selectedElements.push({
+                                pipeGroup: group,
+                                type: child.userData.type,
+                                index: child.userData.index,
+                                startIndex: child.userData.startIndex,
+                                endIndex: child.userData.endIndex
+                            });
+                        }
+                    });
+                    newlySelectedGroups.add(group);
+                }
+            });
+
+            if (newlySelectedGroups.size > 0) {
+                const lastGroup = Array.from(newlySelectedGroups).pop();
+                if (lastGroup) this.engine.transformControl.attach(lastGroup);
+                this.store.statusText = `Status: Selected ${newlySelectedGroups.size} object(s).`;
+            } else if (!event.shiftKey) {
+                this.store.statusText = "Status: Selection cleared.";
+            }
+        }
     }
 
     private onKeyDown(e: KeyboardEvent) {
@@ -299,9 +424,47 @@ export class InteractionManager {
         window.removeEventListener('pointerdown', this.onPointerDown);
         window.removeEventListener('pointerup', this.onPointerUp);
         window.removeEventListener('keydown', this.onKeyDown);
+        window.removeEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
 
         if (this.selectionBoxEl?.parentNode) {
             this.selectionBoxEl.parentNode.removeChild(this.selectionBoxEl);
         }
+    }
+
+    private handlePipePropertiesUpdate(event: CustomEvent) {
+        if (this.selectedElements.length === 0) return;
+
+        const detail = event.detail;
+        const groupsToRebuild = new Set<THREE.Group>();
+        this.selectedElements.forEach(s => groupsToRebuild.add(s.pipeGroup));
+
+        groupsToRebuild.forEach(group => {
+            const color = detail.color || (group as any).materialColor;
+            const radius = detail.radius || (group as any).pipeRadius;
+
+            const newGroup = createStraightPipeMesh((group as any).sourcePoints, color, radius, (group as any).metaMap || { vertex: {}, edge: {} });
+            this.engine.scene.remove(group);
+            this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
+            this.engine.scene.add(newGroup);
+            this.drawState.allPipes.push(newGroup);
+
+            if (this.engine.transformControl.object === group) {
+                this.engine.transformControl.detach();
+                this.engine.transformControl.attach(newGroup);
+
+                this.selectedElements = [];
+                newGroup.children.forEach(child => {
+                    if (child.userData && child.userData.type) {
+                        this.selectedElements.push({
+                            pipeGroup: newGroup,
+                            type: child.userData.type,
+                            index: child.userData.index,
+                            startIndex: child.userData.startIndex,
+                            endIndex: child.userData.endIndex
+                        });
+                    }
+                });
+            }
+        });
     }
 }
