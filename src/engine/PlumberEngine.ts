@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { InteractionManager } from './InteractionManager';
 
 export class PlumberEngine {
@@ -7,6 +8,7 @@ export class PlumberEngine {
     public camera!: THREE.PerspectiveCamera;
     public scene!: THREE.Scene;
     public controls!: OrbitControls;
+    public transformControl!: TransformControls;
 
     private canvas!: HTMLCanvasElement;
     private resizeObserver!: ResizeObserver;
@@ -49,6 +51,13 @@ export class PlumberEngine {
         this.controls.enableDamping = true;
         this.controls.dampingFactor = 0.05;
         this.controls.maxPolarAngle = Math.PI / 2; // don't go below ground
+
+        this.transformControl = new TransformControls(this.camera, this.renderer.domElement);
+        this.transformControl.addEventListener('dragging-changed', (event: any) => {
+            this.controls.enabled = !event.value;
+            this.interactionManager.setJustDraggedGizmo(!!event.value);
+        });
+        this.scene.add(this.transformControl as any);
 
         // Handle Window Resize via Observer on the container instead of global window
         this.resizeObserver = new ResizeObserver((entries) => {

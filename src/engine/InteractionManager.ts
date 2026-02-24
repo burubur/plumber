@@ -55,11 +55,17 @@ export class InteractionManager {
         this.onPointerMove = this.onPointerMove.bind(this);
         this.onPointerDown = this.onPointerDown.bind(this);
         this.onPointerUp = this.onPointerUp.bind(this);
+        this.onKeyDown = this.onKeyDown.bind(this);
 
-        // Window events vs Canvas specific. Will use window for now like original 
         window.addEventListener('pointermove', this.onPointerMove);
         window.addEventListener('pointerdown', this.onPointerDown);
         window.addEventListener('pointerup', this.onPointerUp);
+        window.addEventListener('keydown', this.onKeyDown);
+    }
+
+    private justDraggedGizmo = false;
+    public setJustDraggedGizmo(val: boolean) {
+        this.justDraggedGizmo = val;
     }
 
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
@@ -106,17 +112,17 @@ export class InteractionManager {
                 ? this.drawState.points[this.drawState.points.length - 1]
                 : this.guideState.startPoint!;
 
-            this.geometryPlane.constant = -lastPt.y;
+            this.geometryPlane.constant = -lastPt!.y;
             this.geometryPlane.set(new THREE.Vector3(0, 1, 0), this.geometryPlane.constant);
             this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
 
             if (intersectPoint) {
-                intersectPoint.y = lastPt.y;
+                intersectPoint.y = lastPt!.y;
                 intersectPoint.x = Math.round(intersectPoint.x);
                 intersectPoint.z = Math.round(intersectPoint.z);
 
-                if (this.store.activeAxis === 'x') intersectPoint.z = lastPt.z;
-                if (this.store.activeAxis === 'y') intersectPoint.x = lastPt.x;
+                if (this.store.activeAxis === 'x') intersectPoint.z = lastPt!.z;
+                if (this.store.activeAxis === 'y') intersectPoint.x = lastPt!.x;
                 return intersectPoint;
             }
         }
@@ -170,7 +176,7 @@ export class InteractionManager {
                 this.store.statusText = `Status: Point set. Dragging. Right-Click to finish.`;
             } else {
                 const lastPt = this.drawState.points[this.drawState.points.length - 1];
-                if (lastPt.distanceTo(pt) < 0.1) return;
+                if (lastPt!.distanceTo(pt) < 0.1) return;
 
                 this.drawState.points.push(pt.clone());
 
@@ -187,6 +193,50 @@ export class InteractionManager {
                 );
                 this.engine.scene.add(this.drawState.activePipe);
             }
+        } else if (this.store.appMode === 'select') {
+            if (event.button !== 0) return;
+
+            this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            this.raycaster.setFromCamera(this.mouse, this.engine.camera);
+
+            const selectableMeshes: THREE.Object3D[] = [];
+            this.drawState.allPipes.forEach(group => {
+                selectableMeshes.push(...group.children);
+            });
+
+            const intersects = this.raycaster.intersectObjects(selectableMeshes, false);
+            if (intersects.length > 0) {
+                let hitObj = intersects[0].object as THREE.Mesh;
+                if (!event.shiftKey) {
+                    this.selectedElements = [];
+                    this.engine.transformControl.detach();
+                }
+
+                const group = hitObj.parent as THREE.Group;
+
+                // Select the whole pipe network segment
+                const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
+
+                targetGroup.children.forEach(child => {
+                    if (child.userData && child.userData.type) {
+                        this.selectedElements.push({
+                            pipeGroup: targetGroup,
+                            type: child.userData.type,
+                            index: child.userData.index,
+                            startIndex: child.userData.startIndex,
+                            endIndex: child.userData.endIndex
+                        });
+                    }
+                });
+
+                this.engine.transformControl.attach(targetGroup);
+                this.store.statusText = `Status: Object Selected.`;
+            } else if (!this.justDraggedGizmo) {
+                this.selectedElements = [];
+                this.engine.transformControl.detach();
+                this.store.statusText = "Status: Selection cleared.";
+            }
         }
     }
 
@@ -197,7 +247,7 @@ export class InteractionManager {
         if (!pt) return;
 
         const lastPt = this.drawState.points[this.drawState.points.length - 1];
-        if (lastPt.distanceTo(pt) < 0.1) {
+        if (lastPt!.distanceTo(pt) < 0.1) {
             if (this.drawState.ghostPipe) this.drawState.ghostPipe.visible = false;
             return;
         }
@@ -215,13 +265,40 @@ export class InteractionManager {
     }
 
     private onPointerUp(event: PointerEvent) {
-        // Selection clear, etc.
+        // Future Box Selection implementation
+    }
+
+    private onKeyDown(e: KeyboardEvent) {
+        if (e.key === 'Escape') {
+            if (this.store.appMode === 'draw') {
+                this.finalizeCurrentPipe();
+            } else if (this.store.appMode === 'select') {
+                this.selectedElements = [];
+                this.engine.transformControl.detach();
+            }
+        }
+
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+            if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
+                const groupsToRemove = new Set<THREE.Group>();
+                this.selectedElements.forEach(s => groupsToRemove.add(s.pipeGroup));
+
+                groupsToRemove.forEach(g => {
+                    this.engine.scene.remove(g);
+                    this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== g);
+                });
+                this.selectedElements = [];
+                this.engine.transformControl.detach();
+                this.store.statusText = 'Status: Selected objects deleted.';
+            }
+        }
     }
 
     public dispose() {
         window.removeEventListener('pointermove', this.onPointerMove);
         window.removeEventListener('pointerdown', this.onPointerDown);
         window.removeEventListener('pointerup', this.onPointerUp);
+        window.removeEventListener('keydown', this.onKeyDown);
 
         if (this.selectionBoxEl?.parentNode) {
             this.selectionBoxEl.parentNode.removeChild(this.selectionBoxEl);
