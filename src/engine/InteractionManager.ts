@@ -236,19 +236,42 @@ export class InteractionManager {
         const intersectPoint = new THREE.Vector3();
 
         if (this.drawState.points.length === 0 && !this.guideState.startPoint) {
-            const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
+            const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3());
+
+            // ── Inferred drawing plane (SketchUp-style) ──────────────────────────────
+            // Choose the projection plane based on the camera's viewing angle relative
+            // to the world Z axis:
+            //   • |camDir.z| < 0.3  → camera is looking mostly sideways (within ~17° of
+            //     horizontal). Project onto a VERTICAL plane facing the camera so the
+            //     cursor naturally tracks the elevation the user is looking at. Elevated
+            //     joints (non-zero Z) become reachable without changing the active axis.
+            //   • |camDir.z| ≥ 0.3  → camera is more top-down. Keep the standard
+            //     horizontal Z=0 plane.
+            //
+            // The explicit axis locks (X, Y, Z, F) still override this auto-detection.
+            const lookingHorizontally = Math.abs(camDir.z) < 0.3;
+
             if (this.store.activeAxis === 'z' || this.store.activeAxis === 'f') {
-                this.geometryPlane.setFromNormalAndCoplanarPoint(camDir, new THREE.Vector3(0, 0, 0));
+                // Explicit vertical/free axis: keep legacy camera-facing plane
+                const negCamDir = camDir.clone().negate();
+                this.geometryPlane.setFromNormalAndCoplanarPoint(negCamDir, new THREE.Vector3(0, 0, 0));
+            } else if (lookingHorizontally) {
+                // Auto: camera looking sideways → vertical plane facing the camera
+                const horizNormal = new THREE.Vector3(camDir.x, camDir.y, 0);
+                if (horizNormal.lengthSq() < 0.001) horizNormal.set(0, 1, 0);
+                horizNormal.normalize();
+                this.geometryPlane.setFromNormalAndCoplanarPoint(horizNormal, new THREE.Vector3(0, 0, 0));
             } else {
-                this.geometryPlane.set(new THREE.Vector3(0, 0, 1), 0); // Z is Up now
+                // Auto: camera looking top-down → horizontal ground plane (Z=0)
+                this.geometryPlane.set(new THREE.Vector3(0, 0, 1), 0);
             }
 
             this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
             if (intersectPoint) {
                 intersectPoint.x = Math.round(intersectPoint.x);
                 intersectPoint.y = Math.round(intersectPoint.y);
-                if (this.store.activeAxis !== 'z' && this.store.activeAxis !== 'f') {
-                    intersectPoint.z = 0;
+                if (this.store.activeAxis !== 'z' && this.store.activeAxis !== 'f' && !lookingHorizontally) {
+                    intersectPoint.z = 0; // keep floor-snapped when top-down
                 } else {
                     intersectPoint.z = Math.round(intersectPoint.z);
                 }
