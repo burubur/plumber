@@ -154,9 +154,14 @@ export class InteractionManager {
     public update() {
         if (this.activeBlinkingMeshes.length > 0) {
             const time = Date.now();
-            const opacity = 0.6 + 0.4 * ((Math.sin(time / 150) + 1) / 2); // oscillates smoothly between 0.6 and 1.0
+            // Solid mode: gentle pulse between 0.6 and 1.0
+            const solidOpacity = 0.6 + 0.4 * ((Math.sin(time / 150) + 1) / 2);
+            // Wireframe mode: wide pulse between 0.15 and 1.0 so thin lines/dots are clearly visible
+            const wireOpacity = 0.15 + 0.85 * ((Math.sin(time / 150) + 1) / 2);
 
             this.activeBlinkingMeshes.forEach(mesh => {
+                const isWire = !!(mesh as any).userData?.isWireframeVisual;
+                const opacity = isWire ? wireOpacity : solidOpacity;
                 const materials = Array.isArray((mesh as any).material) ? (mesh as any).material : [(mesh as any).material];
                 materials.forEach((mat: any) => {
                     const material = mat as THREE.Material;
@@ -184,11 +189,15 @@ export class InteractionManager {
         });
         this.activeBlinkingMeshes = [];
 
+        // Collect the set of selected pipe groups so we can add their wireframe visuals in one pass
+        const selectedPipeGroups = new Set<THREE.Group>();
+
         // Identify currently selected meshes for blinking
         this.selectedElements.forEach(s => {
             if (s.object && (s.object instanceof THREE.Mesh || s.object instanceof THREE.Line || s.object instanceof THREE.Points)) {
                 this.activeBlinkingMeshes.push(s.object);
             } else if (s.pipeGroup) {
+                selectedPipeGroups.add(s.pipeGroup);
                 s.pipeGroup.children.forEach(child => {
                     if (child.userData && child.userData.type === s.type) {
                         if (s.type === 'vertex' && child.userData.index === s.index) {
@@ -205,6 +214,22 @@ export class InteractionManager {
                 });
             }
         });
+
+        // ── Wireframe-mode selection blink ──────────────────────────────────────
+        // In wireframe mode the solid meshes are hidden, so the blink loop above
+        // finds nothing to animate for pipe groups. Instead we collect the
+        // isWireframeVisual children (Points dots + LineSegment lines) of every
+        // selected group so the selection is still visible and blinking.
+        if (this.isWireframeMode && selectedPipeGroups.size > 0) {
+            selectedPipeGroups.forEach(group => {
+                group.children.forEach(child => {
+                    if (child.userData?.isWireframeVisual && child.visible &&
+                        (child instanceof THREE.Points || child instanceof THREE.Line)) {
+                        this.activeBlinkingMeshes.push(child);
+                    }
+                });
+            });
+        }
     }
 
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {

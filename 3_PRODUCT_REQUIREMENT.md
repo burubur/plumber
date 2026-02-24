@@ -123,7 +123,9 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. The ground and vertical reference planes use shader-based perceived-infinite grids (single quads with GLSL math) for maximum performance — no geometry subdivisions regardless of scene extent.
 - **UI Overlay:** Excalidraw-like rounded corner styling dropping light shadows, grouping top tool actions compactly with SVG Lucide icon paths, scaling robust UI components responsive natively avoiding canvas interruptions.
 - **Cursor Feedback:** The cursor feels responsive providing dynamic context cues representing active bounds (crosshairs, pointers) natively.
-- **Selection State Feedback:** A selected object dynamically oscillates its opacity (blinking smoothly between 60% and 100%) to provide unambiguous visual distinction against the background and non-selected geometry.
+- **Selection State Feedback:** A selected object dynamically pulses its opacity to provide unambiguous visual distinction:
+  - **Object Mode:** Solid meshes oscillate smoothly between **60% and 100%** opacity — a gentle shimmer.
+  - **Wireframe Mode:** The selected pipe's wireframe line(s) and dot(s) pulse between **15% and 100%** opacity — a wider, high-contrast flash so thin lines and small dots are unmistakably identified even against a sparse scene.
 
 ## 6. Anatomy of Editor
 
@@ -162,7 +164,7 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **P, F**: Rapidly switch contextual placement or free-draw bindings natively.
 - **X, Y, Z**: Rapidly switch axis-locking bindings natively. If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis.
 - **M**: Trigger move/macro binding.
-- **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color.
+- **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color. **In wireframe mode, selecting an object makes its lines and dots blink visibly** (15%–100% opacity pulse), giving clear selection feedback even when no solid mesh is rendered.
 - **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space. The axes follow a strict SketchUp orientation natively: `Z` (Blue) points straight UP representing elevation, `X` (Red) spans Right, and `Y` (Green) spans Forward.
 - **O**: **Smoothly reset the 3D camera to the isometric home view.** The camera glides to position `(10, 10, 10)` while the orbit pivot glides to world origin `(0, 0, 0)` via exponential-decay animation (~30 frames). `camera.up` is restored to `(0, 0, 1)` immediately so the X/Y/Z axes read correctly during and after the transition. The home position shows all three axes at equal proportion — no axis is foreshortened.
 
