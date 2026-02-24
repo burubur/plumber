@@ -123,7 +123,35 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **UI Overlay:** Excalidraw-like rounded corner styling dropping light shadows, grouping top tool actions compactly with SVG Lucide icon paths, scaling robust UI components responsive natively avoiding canvas interruptions.
 - **Cursor Feedback:** The cursor feels responsive providing dynamic context cues representing active bounds (crosshairs, pointers) natively.
 
-## 6. Competitor Landscape & Strategy
+## 6. Anatomy of Editor
+
+### Editing Tools
+1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures).
+2. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters, selecting mechanical fittings, or changing system colors).
+3. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, dimension inputs, and step-by-step guidance based on active states.
+
+### Mouse & Keypad Behavior
+- **Left Click**: Select an object (pipe, vertex, structure) or stamp a point in coordinate space while drawing.
+- **Left Press & Hold & Move**: Drag to create a multi-element selection bounding box, or carefully translate/stretch a target object via gizmos. **Crucially, Left-Dragging explicitly does not trigger orbital camera movements** to prevent interrupting active object interactions or drawing flows natively.
+- **Right Click**: Open contextual actions on selected elements, or forcefully cancel out of current drawing paths.
+- **Right Press & Hold & Move**: Pan the camera across the active visual plane smoothly.
+- **Middle Mouse Click**: Pivot the camera view or re-orient focus around a targeted specific node.
+- **Middle Mouse Press & Hold & Move**: Orbit / Rotate the active 3D camera around the central target natively avoiding Left-Button collision.
+- **Middle Mouse Scroll Up/Down**: Zoom the camera seamlessly in and out of the scene.
+
+### Space View
+- **Infinite-Alike Horizontal Grid**: A visual foundational base mapped safely preserving mathematical bounds spanning toward the horizon dynamically.
+- **Infinite-Alike Vertical Grid**: A secondary vertical plane representation allowing accurate 3D dimensional references alongside vertical partitions.
+- **Guidelines**: Temporary, conditionally visible infinity-lines extending out from active nodes/axes precisely indicating alignment projections while drawing routes or translating.
+
+### Shortcuts
+- **Space**: Instantly activate the global 'Select' mode and exit any active drawing states.
+- **P, X, Y, Z, F**: Rapidly switch contextual placement or axis-locking bindings natively.
+- **M**: Trigger move/macro binding.
+- **W**: Switch view mode between wireframe and solid object rendering instantly.
+- **O**: Reset the 3D camera view abruptly back to the absolute center of origin.
+
+## 7. Competitor Landscape & Strategy
 Analyzing tools exactly like **VBO Piping / VBO MEP Pro 3** within SketchUp natively presents demand spanning MEP plugin utilities generating pipes structurally. However, these explicitly enforce massive desktop prerequisites relying on strictly dual-stage "draw lines -> click convert to pipes" sequences dragging speed workflows drastically.
 
 **Plumber's Strategy:** 

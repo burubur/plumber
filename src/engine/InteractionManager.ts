@@ -793,6 +793,20 @@ export class InteractionManager {
             }
         }
 
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (this.store.appMode === 'draw') {
+                this.finalizeCurrentPipe();
+            } else if (this.store.appMode === 'guide') {
+                if (this.guideState.startPoint) {
+                    this.guideState.startPoint = null;
+                    if (this.guideState.ghostLine) this.guideState.ghostLine.visible = false;
+                }
+            }
+            this.store.appMode = 'select';
+            this.store.statusText = "Status: Switched to Select Mode";
+        }
+
         if (e.ctrlKey || e.metaKey) {
             if (e.key === 'z' || e.key === 'Z') {
                 e.preventDefault();
