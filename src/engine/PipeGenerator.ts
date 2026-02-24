@@ -220,24 +220,8 @@ export function createStraightPipeMesh(
             mesh.add(m1);
             mesh.add(m2);
             mesh.add(m3);
-        } else if (vFitting === 'endCap') {
-            mesh = new THREE.Group();
-            const capCollar = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.05, radius * 1.05, radius * 0.4, 16), mat);
-            capCollar.rotateX(Math.PI / 2);
-            mesh.add(capCollar);
-
-            const capFace = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.05, radius * 1.05, radius * 0.1, 16), mat);
-            capFace.position.z = radius * 0.2;
-            capFace.rotateX(Math.PI / 2);
-            mesh.add(capFace);
-
-            if (dirOut.lengthSq() > 0.1) {
-                mesh.lookAt(points[i]!.clone().sub(dirOut));
-            } else if (dirIn.lengthSq() > 0.1) {
-                mesh.lookAt(points[i]!.clone().add(dirIn));
-            }
         } else {
-            // Create an invisible sphere solely for double-click hit detection ensuring standard hollow tubes don't have overlapping physical geometries rendered
+            // Invisible sphere for double-click hit detection
             jointGeo = new THREE.SphereGeometry(radius * 1.1, 8, 8);
             mesh = new THREE.Mesh(jointGeo, new THREE.MeshBasicMaterial({ color: 0xff0000, visible: false }));
         }
@@ -249,8 +233,8 @@ export function createStraightPipeMesh(
             group.add(mesh);
         }
 
-        // Add explicit Point representation for wireframe dot rendering
-        const colorHex = (vFitting === 'joint' || vFitting === 'elbow' || vFitting === 'endCap') ? 0xff0000 : new THREE.Color(vColor).getHex();
+        // Add explicit Point for wireframe dot rendering (red = auto-joint/elbow, colored = manual fitting)
+        const colorHex = (vFitting === 'joint' || vFitting === 'elbow') ? 0xff0000 : new THREE.Color(vColor).getHex();
         const ptGeo = new THREE.BufferGeometry().setFromPoints([points[i]!]);
         const ptMat = new THREE.PointsMaterial({ color: colorHex, size: Math.max(0.1, radius * 1.5), sizeAttenuation: true });
         const ptMesh = new THREE.Points(ptGeo, ptMat);

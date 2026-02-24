@@ -41,12 +41,12 @@ To ensure realistic representation of standard architectural plumbing systems, t
 - **Crosses:** Four-way structural intersections handling intersecting flows simultaneously.
 - **Reducers:** Asymmetric conical transition joints connecting localized pipes of differing diametric widths cleanly.
 - **Valves:** Operational inline control mechanisms represented visually with a main body and a perpendicularly mounted circular control wheel handle. 
-- **End Caps (Covers):** Sealed flat ends capping a terminating pipe segment, preventing open exposure.
+- **End Caps (Covers):** ~~Removed~~ — open pipe ends are left as-is (plain joint) and terminated naturally by the network boundary.
 - **Threaded Faucet Sockets:** End-point adapters transitioning a standard straight pipe segment into a threaded termination for faucet or fixture attachment.
 - **Taps / Faucets:** Functional output fixtures attached to terminating sockets to dispense flow.
 
 **Terminal Constraints:**
-In realistic plumbing applications, no pipe is left open-ended. Every pipe network's terminal end *must* be physically resolved using a concluding component. This dictates that any open tip should seamlessly be closed off utilizing an **End Cap (Cover)**, a **Threaded Faucet Socket**, a **Tap**, or a **Reducer** stepping into a different diameter/system.
+In realistic plumbing applications, terminal pipe ends may be left open for connection to fixtures or future extensions. Where required, users can assign a **Faucet Socket**, **Tap**, or **Reducer** to the terminal joint using the Fittings Catalog sidebar.
 
 ### Component Creation & Interaction Workflow
 To effortlessly build structural plumbing networks, generating elements relies on two fundamental workflows (Implicit Drawing vs. Explicit Overrides):
@@ -60,11 +60,11 @@ To effortlessly build structural plumbing networks, generating elements relies o
 3. **Dynamic Elbows (Angled Joints)**
    - **How to Create:** Exists implicitly. While drawing a pipe network, turning the route off a perfect 180° straight line (e.g., turning left, right, up, or down by 90° or 45°) forces the intersection node to mathematically generate an anatomical swept elbow bend intuitively.
 
-4. **Complex Fittings & Terminal Ends (Tees, Crosses, Valves, Reducers, Caps, Sockets, Taps)**
+4. **Complex Fittings & Terminal Ends (Tees, Crosses, Valves, Reducers, Sockets, Taps)**
    - **How to Create:** These require *Explicit Geometry Overrides*.
    - **Step 1:** Select the overarching pipe network (Single-Click).
    - **Step 2:** Focus directly on the specific joint, intersection, or terminal open end where the fitting should go and enter **Edit Mode** (Double-Click the joint).
-   - **Step 3:** The mechanical component is now actively targeted. Click the desired catalog button on the top-level UI Palette (e.g., "Tee", "Valve", "Reducer", "Faucet Socket", "End Cap") to instantly override the joint's geometry natively. Users should ensure every open end is manually assigned an appropriate terminal closure.
+   - **Step 3:** The mechanical component is now actively targeted. Click the desired catalog button on the left Fittings Catalog sidebar (e.g., "Tee", "Valve", "Reducer", "Faucet Socket") to instantly override the joint's geometry natively. Users should ensure every open end is manually assigned an appropriate terminal closure.
 
 ## 5. User Journeys & Feature Requirements
 
@@ -129,7 +129,7 @@ To effortlessly build structural plumbing networks, generating elements relies o
 
 ### Editing Tools
 1. **Top Menu Bar**: Quick access for global tools, commands, and active modeling modes (Draw, Select, Add Structures). Includes a persistent **View Mode Badge** displaying the current render state (`Object Mode` — solid 3D render, or `Wireframe` — pipes as lines and joints as dots). Toggling the badge (or pressing `W`) switches modes instantly and the badge reflects the change with distinct visual styling (light for Object Mode, dark/purple for Wireframe).
-2. **Left Sidebar — Fittings Catalog**: A persistent vertical panel on the left edge of the viewport listing all available fitting types as labelled icon cards (Auto, Elbow 90°, Elbow 45°, Tee, Cross, Reducer, Union, Ball Valve, Faucet Socket, End Cap). Cards are greyed out when no joint is selected and become fully interactive when a vertex is selected — clicking a card dispatches the fitting override to the engine immediately.
+2. **Left Sidebar — Fittings Catalog**: A persistent vertical panel on the left edge of the viewport listing all available fitting types as labelled icon cards (Auto, Elbow 90°, Elbow 45°, Tee, Cross, Reducer, Union, Ball Valve, Faucet Socket). Cards are greyed out when no joint is selected and become fully interactive when a vertex is selected — clicking a card dispatches the fitting override to the engine immediately.
 3. **Bottom Menu Bar**: A contextual properties inspector for modifying active selections (e.g. assigning pipe diameters and system colors).
 4. **Status Bar**: Live informational readout providing system feedback, tooltip coordinates, snap confirmation (e.g. `Snapped to joint (x, y, z)`), dimension inputs, and step-by-step guidance based on active states.
 

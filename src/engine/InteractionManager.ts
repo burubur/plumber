@@ -408,7 +408,7 @@ export class InteractionManager {
             let autoFitting = 'joint';
 
             if (totalBranches <= 1) {
-                autoFitting = 'endCap'; // isolated terminal
+                autoFitting = 'joint'; // isolated terminal — just a plain open end
             } else if (totalBranches === 2) {
                 // Two separate pipe ends meeting — straight or elbow?
                 // If both occupants are end-vertices, compute the angle between their pipes.

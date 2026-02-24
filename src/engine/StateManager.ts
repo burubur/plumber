@@ -64,7 +64,7 @@ export class StateManager {
                 const key = getKey(pts[i]!);
                 const count = segmentMap.get(key);
                 let currF = metaMap.vertex[i]?.fitting || 'joint';
-                if (['joint', 'elbow', 'endCap', 'tee', 'cross', 'elbow90'].includes(currF)) {
+                if (['joint', 'elbow', 'tee', 'cross', 'elbow90'].includes(currF)) {
                     let newF = currF;
                     if (count === 3) newF = 'tee';
                     else if (count! >= 4) newF = 'cross';

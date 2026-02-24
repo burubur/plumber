@@ -13,7 +13,7 @@ const fittings = [
     { id: 'union',         label: 'Union',          icon: '⊙',   desc: 'Detachable union' },
     { id: 'valve',         label: 'Ball Valve',     icon: '🔵',  desc: 'Ball valve (shutoff)' },
     { id: 'faucetSocket',  label: 'Faucet Socket',  icon: '🚿',  desc: 'Faucet / outlet' },
-    { id: 'endCap',        label: 'End Cap',        icon: '⬜',  desc: 'Terminate a pipe end' },
+
 ];
 
 function applyFitting(id: string | null) {
