@@ -32,6 +32,7 @@ export class InteractionManager {
     private boxStartPos = new THREE.Vector2();
     private lastClickTime: number = 0;
     private isWireframeMode: boolean = false;
+    private sharedWireframeMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.3 });
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
 
@@ -974,20 +975,26 @@ export class InteractionManager {
 
         if (e.key === 'w' || e.key === 'W') {
             this.isWireframeMode = !this.isWireframeMode;
+
+            const applyWireframe = (mesh: THREE.Mesh) => {
+                if (!mesh.userData.originalMaterial) {
+                    mesh.userData.originalMaterial = mesh.material;
+                }
+                mesh.material = this.isWireframeMode ? this.sharedWireframeMaterial : mesh.userData.originalMaterial;
+            };
+
             this.engine.scene.traverse((child) => {
                 if (child instanceof THREE.Mesh) {
-                    if (child.material) {
-                        if (Array.isArray(child.material)) {
-                            child.material.forEach(m => {
-                                if ('wireframe' in m) m.wireframe = this.isWireframeMode;
-                            });
-                        } else {
-                            if ('wireframe' in child.material) child.material.wireframe = this.isWireframeMode;
-                        }
+                    // Only target pipes, fittings, nodes, and structures - skip UI and Gizmos
+                    if (child.userData && (child.userData.type === 'vertex' || child.userData.type === 'edge' || child.userData.isStructure || child.userData.type === 'valve')) {
+                        applyWireframe(child);
+                    } else if (child.parent && child.parent.userData && child.parent.userData.type === 'valve') {
+                        // Special check for valve sub-components (wheel/body)
+                        applyWireframe(child);
                     }
                 }
             });
-            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe' : 'Solid Render'}`;
+            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe (Optimized)' : 'Solid Render'}`;
         }
 
         if (e.key === 'o' || e.key === 'O') {
