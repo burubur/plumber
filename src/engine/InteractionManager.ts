@@ -28,10 +28,10 @@ export class InteractionManager {
 
     private lastIntersectPoint: THREE.Vector3 | null = null;
 
-    // Extracted selection box variables
     private isBoxSelecting = false;
     private boxStartPos = new THREE.Vector2();
     private lastClickTime: number = 0;
+    private isWireframeMode: boolean = false;
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
 
@@ -970,6 +970,24 @@ export class InteractionManager {
                 this.engine.transformControl.setMode('scale');
                 this.store.statusText = 'Gizmo: Scale Mode (S)';
             }
+        }
+
+        if (e.key === 'w' || e.key === 'W') {
+            this.isWireframeMode = !this.isWireframeMode;
+            this.engine.scene.traverse((child) => {
+                if (child instanceof THREE.Mesh) {
+                    if (child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => {
+                                if ('wireframe' in m) m.wireframe = this.isWireframeMode;
+                            });
+                        } else {
+                            if ('wireframe' in child.material) child.material.wireframe = this.isWireframeMode;
+                        }
+                    }
+                }
+            });
+            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe' : 'Solid Render'}`;
         }
 
         // Numeric Injection
