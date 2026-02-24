@@ -1,6 +1,6 @@
 .PHONY: plumber.dev dev
 
 plumber.dev:
-	npm run dev
+	bun run dev
 
 dev: plumber.dev
