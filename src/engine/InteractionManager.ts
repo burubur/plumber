@@ -30,7 +30,8 @@ export class InteractionManager {
 
     // Extracted selection box variables
     private isBoxSelecting = false;
-    private boxStartPos = { x: 0, y: 0 };
+    private boxStartPos = new THREE.Vector2();
+    private lastClickTime: number = 0;
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
 
@@ -425,6 +426,10 @@ export class InteractionManager {
 
             if (event.button !== 0) return;
 
+            const now = Date.now();
+            const isDoubleClick = now - this.lastClickTime < 300;
+            this.lastClickTime = now;
+
             if (intersects.length > 0) {
                 let hitObj = intersects[0]!.object as THREE.Mesh;
 
@@ -450,20 +455,32 @@ export class InteractionManager {
                 const group = hitObj.parent as THREE.Group;
                 const targetGroup = (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) ? hitObj.parent!.parent as THREE.Group : group;
 
-                targetGroup.children.forEach(child => {
-                    if (child.userData && child.userData.type) {
-                        this.selectedElements.push({
-                            pipeGroup: targetGroup,
-                            type: child.userData.type,
-                            index: child.userData.index,
-                            startIndex: child.userData.startIndex,
-                            endIndex: child.userData.endIndex
-                        });
-                    }
-                });
+                if (isDoubleClick && hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.type) {
+                    this.selectedElements.push({
+                        pipeGroup: targetGroup,
+                        type: hitObj.parent.userData.type,
+                        index: hitObj.parent.userData.index,
+                        startIndex: hitObj.parent.userData.startIndex,
+                        endIndex: hitObj.parent.userData.endIndex
+                    });
+                    this.engine.transformControl.attach(hitObj.parent);
+                    this.store.statusText = `Status: Sub-Element Selected (Edit Mode).`;
+                } else {
+                    targetGroup.children.forEach(child => {
+                        if (child.userData && child.userData.type) {
+                            this.selectedElements.push({
+                                pipeGroup: targetGroup,
+                                type: child.userData.type,
+                                index: child.userData.index,
+                                startIndex: child.userData.startIndex,
+                                endIndex: child.userData.endIndex
+                            });
+                        }
+                    });
+                    this.engine.transformControl.attach(targetGroup);
+                    this.store.statusText = `Status: Object Selected.`;
+                }
 
-                this.engine.transformControl.attach(targetGroup);
-                this.store.statusText = `Status: Object Selected.`;
                 this.updateSelectionState();
             } else if (!this.justDraggedGizmo) {
                 if (!event.shiftKey) {
@@ -473,7 +490,7 @@ export class InteractionManager {
                 }
 
                 this.isBoxSelecting = true;
-                this.boxStartPos = { x: event.clientX, y: event.clientY };
+                this.boxStartPos.set(event.clientX, event.clientY);
                 if (this.selectionBoxEl) {
                     this.selectionBoxEl.style.display = 'block';
                     this.selectionBoxEl.style.left = this.boxStartPos.x + 'px';
@@ -488,18 +505,62 @@ export class InteractionManager {
 
     private onPointerMove(event: PointerEvent) {
         if (this.isBoxSelecting && this.selectionBoxEl) {
-            const currentX = event.clientX;
-            const currentY = event.clientY;
-
-            const left = Math.min(this.boxStartPos.x, currentX);
-            const top = Math.min(this.boxStartPos.y, currentY);
-            const width = Math.abs(currentX - this.boxStartPos.x);
-            const height = Math.abs(currentY - this.boxStartPos.y);
+            const width = Math.abs(event.clientX - this.boxStartPos.x);
+            const height = Math.abs(event.clientY - this.boxStartPos.y);
+            const left = Math.min(event.clientX, this.boxStartPos.x);
+            const top = Math.min(event.clientY, this.boxStartPos.y);
 
             this.selectionBoxEl.style.left = left + 'px';
             this.selectionBoxEl.style.top = top + 'px';
             this.selectionBoxEl.style.width = width + 'px';
             this.selectionBoxEl.style.height = height + 'px';
+            return;
+        }
+
+        if (this.store.appMode === 'draw') {
+            let pt = this.getIntersectPoint(event);
+            if (!pt) return;
+
+            let closestDist = 0.5;
+            let closestPt: THREE.Vector3 | null = null;
+            this.drawState.allPipes.forEach(p => {
+                p.children.forEach(c => {
+                    if (c.userData.type === 'vertex') {
+                        const dist = pt!.distanceTo(c.position);
+                        if (dist < closestDist) {
+                            closestDist = dist;
+                            closestPt = c.position.clone();
+                        }
+                    }
+                });
+            });
+            if (closestPt) {
+                pt = closestPt;
+                this.store.statusText = "Status: Snapped to existing node";
+            }
+
+            this.lastIntersectPoint = pt.clone();
+
+            if (this.drawState.points.length > 0) {
+                const lastPt = this.drawState.points[this.drawState.points.length - 1];
+                if (lastPt!.distanceTo(pt) < 0.1) {
+                    if (this.drawState.ghostPipe) this.drawState.ghostPipe.visible = false;
+                    return;
+                }
+
+                if (!this.drawState.ghostPipe) {
+                    const ghostGeo = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt!, pt), 4, 0.0125, 8, false);
+                    const ghostMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.6 });
+                    this.drawState.ghostPipe = new THREE.Mesh(ghostGeo, ghostMat);
+                    this.engine.scene.add(this.drawState.ghostPipe);
+                } else {
+                    this.drawState.ghostPipe.visible = true;
+                    if (lastPt!.distanceTo(pt) > 0.01) {
+                        this.drawState.ghostPipe.geometry.dispose();
+                        this.drawState.ghostPipe.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt!, pt), 4, 0.0125, 8, false);
+                    }
+                }
+            }
             return;
         }
 
@@ -620,14 +681,16 @@ export class InteractionManager {
         }
 
         if (!this.drawState.ghostPipe) {
-            const ghostGeo = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt, pt), 4, 0.0125, 8, false);
+            const ghostGeo = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt!, pt), 4, 0.0125, 8, false);
             const ghostMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.6 });
             this.drawState.ghostPipe = new THREE.Mesh(ghostGeo, ghostMat);
             this.engine.scene.add(this.drawState.ghostPipe);
         } else {
             this.drawState.ghostPipe.visible = true;
-            this.drawState.ghostPipe.geometry.dispose();
-            this.drawState.ghostPipe.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt, pt), 4, 0.0125, 8, false);
+            if (lastPt!.distanceTo(pt) > 0.01) {
+                this.drawState.ghostPipe.geometry.dispose();
+                this.drawState.ghostPipe.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(lastPt!, pt), 4, 0.0125, 8, false);
+            }
         }
     }
 
@@ -732,6 +795,26 @@ export class InteractionManager {
         if (e.ctrlKey || e.metaKey) {
             if (e.key === 'z' || e.key === 'Z') {
                 e.preventDefault();
+                if (this.store.appMode === 'draw' && this.drawState.points.length > 0) {
+                    this.drawState.points.pop();
+                    if (this.drawState.activePipe) {
+                        this.engine.scene.remove(this.drawState.activePipe);
+                        if (this.drawState.points.length >= 2) {
+                            this.drawState.activePipe = createStraightPipeMesh(this.drawState.points, this.store.currentPipeColor, this.store.currentPipeRadius);
+                            this.engine.scene.add(this.drawState.activePipe);
+                        } else {
+                            this.drawState.activePipe = null;
+                        }
+                    }
+                    if (this.drawState.points.length > 0) {
+                        this.lastIntersectPoint = this.drawState.points[this.drawState.points.length - 1]!.clone();
+                    } else {
+                        if (this.drawState.ghostPipe) this.drawState.ghostPipe.visible = false;
+                    }
+                    this.store.statusText = 'Status: Reverted last pipe segment.';
+                    return;
+                }
+
                 if (e.shiftKey) this.performRedo();
                 else this.performUndo();
             } else if (e.key === 'y' || e.key === 'Y') {
@@ -789,11 +872,19 @@ export class InteractionManager {
         if (e.key === 'Backspace' || e.key === 'Delete') {
             if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
                 const groupsToRemove = new Set<THREE.Object3D>();
+                const groupsToCleave = new Set<THREE.Group>();
+
                 this.selectedElements.forEach(s => {
                     if (s.pipeGroup) {
-                        groupsToRemove.add(s.pipeGroup);
+                        const totalInGroup = s.pipeGroup.children.filter(c => c.userData.type).length;
+                        const selFromGroup = this.selectedElements.filter(e => e.pipeGroup === s.pipeGroup).length;
+                        if (selFromGroup === totalInGroup || selFromGroup > totalInGroup * 0.8) {
+                            groupsToRemove.add(s.pipeGroup!);
+                        } else {
+                            groupsToCleave.add(s.pipeGroup!);
+                        }
                     } else if (s.object) {
-                        groupsToRemove.add(s.object);
+                        groupsToRemove.add(s.object!);
                     }
                 });
 
@@ -801,18 +892,83 @@ export class InteractionManager {
                     this.engine.scene.remove(g);
                     if (g instanceof THREE.Group) {
                         this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== g);
+                        disposePipeMesh(g);
                     } else if (g instanceof THREE.Mesh) {
                         this.buildStructures = this.buildStructures.filter(s => s !== g);
                     } else if (g instanceof THREE.LineSegments && g.userData && g.userData.type === 'guide') {
                         this.guideState.activeLines = this.guideState.activeLines.filter(l => l !== g);
                     }
                 });
+
+                groupsToCleave.forEach(group => {
+                    const pts = (group as any).sourcePoints as THREE.Vector3[];
+                    const baseColor = (group as any).materialColor;
+                    const radius = (group as any).pipeRadius;
+                    const metaMap = (group as any).metaMap || { vertex: {}, edge: {} };
+
+                    const removeVertices = new Set<number>();
+                    const removeEdges = new Set<number>();
+                    this.selectedElements.filter(e => e.pipeGroup === group).forEach(e => {
+                        if (e.type === 'vertex' && e.index !== undefined) removeVertices.add(e.index);
+                        if (e.type === 'edge' && e.startIndex !== undefined) removeEdges.add(e.startIndex);
+                    });
+
+                    this.engine.scene.remove(group);
+                    this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
+
+                    let currentSubPts: THREE.Vector3[] = [];
+                    let currentMeta: any = { vertex: {}, edge: {} };
+
+                    const finishSubPipe = () => {
+                        if (currentSubPts.length > 1) {
+                            const subGrp = createStraightPipeMesh(currentSubPts, baseColor, radius, currentMeta);
+                            this.engine.scene.add(subGrp);
+                            this.drawState.allPipes.push(subGrp);
+                        }
+                        currentSubPts = [];
+                        currentMeta = { vertex: {}, edge: {} };
+                    };
+
+                    for (let i = 0; i < pts.length; i++) {
+                        if (removeVertices.has(i)) {
+                            finishSubPipe();
+                            continue;
+                        }
+
+                        currentSubPts.push(pts[i]!.clone());
+                        currentMeta.vertex[currentSubPts.length - 1] = metaMap.vertex[i] ? { ...metaMap.vertex[i] } : {};
+
+                        if (i < pts.length - 1) {
+                            if (removeEdges.has(i)) {
+                                finishSubPipe();
+                            } else {
+                                currentMeta.edge[currentSubPts.length - 1] = metaMap.edge[i] ? { ...metaMap.edge[i] } : {};
+                            }
+                        }
+                    }
+                    finishSubPipe();
+                    disposePipeMesh(group);
+                });
+
                 this.selectedElements = [];
                 this.engine.transformControl.detach();
                 this.updateSelectionState();
-                this.store.statusText = 'Status: Selected objects deleted.';
+                this.store.statusText = 'Status: Selected objects deleted / network cleaved.';
                 if (this.stateManager) this.stateManager.saveState();
                 return;
+            }
+        }
+
+        if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
+            if (e.key === 'g' || e.key === 'G') {
+                this.engine.transformControl.setMode('translate');
+                this.store.statusText = 'Gizmo: Translate Mode (G)';
+            } else if (e.key === 'r' || e.key === 'R') {
+                this.engine.transformControl.setMode('rotate');
+                this.store.statusText = 'Gizmo: Rotate Mode (R)';
+            } else if (e.key === 's' || e.key === 'S') {
+                this.engine.transformControl.setMode('scale');
+                this.store.statusText = 'Gizmo: Scale Mode (S)';
             }
         }
 
