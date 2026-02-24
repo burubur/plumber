@@ -118,7 +118,6 @@ export class InteractionManager {
         }
     }
 
-    /*
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
         const size = 10000;
         const pts = [];
@@ -139,7 +138,6 @@ export class InteractionManager {
         line.computeLineDistances();
         return line;
     }
-    */
 
     private getIntersectPoint(event: PointerEvent): THREE.Vector3 | null {
         this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -148,34 +146,84 @@ export class InteractionManager {
 
         const intersectPoint = new THREE.Vector3();
 
-        // Just ground intersect for now to bootstrap
         if (this.drawState.points.length === 0 && !this.guideState.startPoint) {
-            this.geometryPlane.set(new THREE.Vector3(0, 1, 0), 0);
+            const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
+            if (this.store.activeAxis === 'z' || this.store.activeAxis === 'f') {
+                this.geometryPlane.setFromNormalAndCoplanarPoint(camDir, new THREE.Vector3(0, 0, 0));
+            } else {
+                this.geometryPlane.set(new THREE.Vector3(0, 1, 0), 0);
+            }
+
             this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
             if (intersectPoint) {
                 intersectPoint.x = Math.round(intersectPoint.x);
-                // Horizontal drawing only
-                intersectPoint.y = 0;
+                if (this.store.activeAxis !== 'z' && this.store.activeAxis !== 'f') {
+                    intersectPoint.y = 0;
+                } else {
+                    intersectPoint.y = Math.round(intersectPoint.y);
+                }
                 intersectPoint.z = Math.round(intersectPoint.z);
                 return intersectPoint;
             }
         } else {
             const lastPt = this.drawState.points.length > 0
-                ? this.drawState.points[this.drawState.points.length - 1]
+                ? this.drawState.points[this.drawState.points.length - 1]!
                 : this.guideState.startPoint!;
 
-            this.geometryPlane.constant = -lastPt!.y;
-            this.geometryPlane.set(new THREE.Vector3(0, 1, 0), this.geometryPlane.constant);
-            this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
+            if (this.store.activeAxis === 'z') {
+                // VERTICAL DRAWING (Z-Axis UI Lock mapped to Three.js Y-Axis)
+                const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
+                camDir.y = 0;
+                if (camDir.lengthSq() < 0.001) camDir.set(0, 0, 1);
+                camDir.normalize();
 
-            if (intersectPoint) {
-                intersectPoint.y = lastPt!.y;
-                intersectPoint.x = Math.round(intersectPoint.x);
-                intersectPoint.z = Math.round(intersectPoint.z);
+                const vertPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, lastPt);
+                this.raycaster.ray.intersectPlane(vertPlane, intersectPoint);
 
-                if (this.store.activeAxis === 'x') intersectPoint.z = lastPt!.z;
-                if (this.store.activeAxis === 'y') intersectPoint.x = lastPt!.x;
-                return intersectPoint;
+                if (intersectPoint) {
+                    intersectPoint.x = lastPt.x; // Lock X
+                    intersectPoint.z = lastPt.z; // Lock Z
+                    intersectPoint.y = Math.round(intersectPoint.y); // Snap Y
+                    return intersectPoint;
+                }
+            } else if (this.store.activeAxis === 'f') {
+                // FREE DRAWING
+                const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
+                if (Math.abs(camDir.y) > 0.8) {
+                    camDir.set(0, Math.sign(camDir.y || 1), 0);
+                } else if (Math.abs(camDir.x) > Math.abs(camDir.z)) {
+                    camDir.set(Math.sign(camDir.x || 1), 0, 0);
+                } else {
+                    camDir.set(0, 0, Math.sign(camDir.z || 1));
+                }
+                const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, lastPt);
+                this.raycaster.ray.intersectPlane(dragPlane, intersectPoint);
+
+                if (intersectPoint) {
+                    intersectPoint.x = Math.round(intersectPoint.x);
+                    intersectPoint.y = Math.round(intersectPoint.y);
+                    intersectPoint.z = Math.round(intersectPoint.z);
+                    return intersectPoint;
+                }
+            } else {
+                // HORIZONTAL DRAWING (X or Y Axis UI Lock mapped to Three.js X or Z)
+                this.geometryPlane.set(new THREE.Vector3(0, 1, 0), 0);
+                this.geometryPlane.constant = -lastPt.y;
+                this.raycaster.ray.intersectPlane(this.geometryPlane, intersectPoint);
+
+                if (intersectPoint) {
+                    intersectPoint.y = lastPt.y;
+                    intersectPoint.x = Math.round(intersectPoint.x);
+                    intersectPoint.z = Math.round(intersectPoint.z);
+
+                    if (this.store.activeAxis === 'x') {
+                        intersectPoint.z = lastPt.z; // Lock Z axis
+                    } else if (this.store.activeAxis === 'y') {
+                        intersectPoint.x = lastPt.x; // Lock X axis
+                    }
+
+                    return intersectPoint;
+                }
             }
         }
         return null;
@@ -223,6 +271,40 @@ export class InteractionManager {
             this.store.contextMenuActive = false;
         }
 
+        if (this.store.appMode === 'guide') {
+            if (event.button !== 0) {
+                if (event.button === 2 && this.guideState.startPoint) {
+                    this.guideState.startPoint = null;
+                    if (this.guideState.ghostLine) this.guideState.ghostLine.visible = false;
+                    this.store.lengthBuffer = '';
+                    this.store.statusText = "Status: Guide generation cancelled.";
+                }
+                return;
+            }
+
+            if (this.store.lengthBuffer.length > 0) {
+                this.store.statusText = "Status: Hit enter to confirm guide measurement";
+                return;
+            }
+
+            const intersectPoint = this.getIntersectPoint(event);
+            if (!intersectPoint) return;
+
+            if (!this.guideState.startPoint) {
+                this.guideState.startPoint = intersectPoint.clone();
+                this.store.statusText = "Status: Guide anchored. Pull to measure offset, type distance, or click to place.";
+            } else {
+                const newGuide = this.buildInfiniteLine(this.lastIntersectPoint!.clone(), this.store.activeAxis);
+                this.engine.scene.add(newGuide);
+                this.guideState.activeLines.push(newGuide);
+
+                this.guideState.startPoint = null;
+                this.store.lengthBuffer = '';
+                this.store.statusText = "Status: Guide Placed. Click to start a new guide.";
+            }
+            return;
+        }
+
         if (this.store.appMode === 'draw') {
             if (event.button === 2) {
                 this.finalizeCurrentPipe();
@@ -264,18 +346,17 @@ export class InteractionManager {
             this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
             this.raycaster.setFromCamera(this.mouse, this.engine.camera);
 
-            const selectableMeshes: THREE.Object3D[] = [];
+            const selectableMeshes: THREE.Object3D[] = [...this.guideState.activeLines, ...this.buildStructures];
             this.drawState.allPipes.forEach(p => selectableMeshes.push(...p.children));
-            selectableMeshes.push(...this.buildStructures);
 
             const intersects = this.raycaster.intersectObjects(selectableMeshes, true);
 
             if (event.button === 2) {
                 if (intersects.length > 0) {
                     let hitObj = intersects[0]!.object as THREE.Mesh;
-                    if (hitObj.userData.isStructure) {
+                    if (hitObj.userData.isStructure || hitObj.userData.type === 'guide') {
                         this.selectedElements = [{
-                            type: 'structure',
+                            type: hitObj.userData.type === 'guide' ? 'guide' : 'structure',
                             object: hitObj
                         }];
                         this.engine.transformControl.attach(hitObj);
@@ -312,13 +393,13 @@ export class InteractionManager {
             if (intersects.length > 0) {
                 let hitObj = intersects[0]!.object as THREE.Mesh;
 
-                if (hitObj.userData.isStructure) {
+                if (hitObj.userData.isStructure || hitObj.userData.type === 'guide') {
                     if (!event.shiftKey) {
                         this.selectedElements = [];
                         this.engine.transformControl.detach();
                     }
                     this.selectedElements.push({
-                        type: 'structure',
+                        type: hitObj.userData.type === 'guide' ? 'guide' : 'structure',
                         object: hitObj
                     });
                     this.engine.transformControl.attach(hitObj);
@@ -381,6 +462,109 @@ export class InteractionManager {
             this.selectionBoxEl.style.top = top + 'px';
             this.selectionBoxEl.style.width = width + 'px';
             this.selectionBoxEl.style.height = height + 'px';
+            return;
+        }
+
+        if (!this.isBoxSelecting && (this.store.appMode === 'select' || (this.store.appMode === 'draw' && this.drawState.points.length === 0))) {
+            this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            this.raycaster.setFromCamera(this.mouse, this.engine.camera);
+
+            const selectableMeshes: THREE.Object3D[] = [...this.guideState.activeLines, ...this.buildStructures];
+            this.drawState.allPipes.forEach(g => selectableMeshes.push(...g.children));
+            const intersects = this.raycaster.intersectObjects(selectableMeshes, true);
+
+            if (intersects.length > 0 && !this.store.contextMenuActive) {
+                const hitObj = intersects[0]!.object as THREE.Mesh;
+                const ud = hitObj.userData;
+                if (ud && ud.type) {
+                    this.store.tooltipVisible = true;
+                    this.store.tooltipPosition = { x: event.clientX + 15, y: event.clientY + 15 };
+                    if (ud.type === 'guide') {
+                        this.store.tooltipText = `Guide Line\nAxis: ${ud.axis}`;
+                    } else if (ud.isStructure) {
+                        this.store.tooltipText = `Structure\nType: Floor/Wall`;
+                    } else {
+                        let sysName = "Custom"; // Could resolve name from pipeline colors mapping if we wanted
+                        const rad = (hitObj.parent as any).pipeRadius || this.store.currentPipeRadius;
+                        if (ud.type === 'edge') {
+                            this.store.tooltipText = `System: ${sysName}\nSize: ${rad * 2}"\nLength: ${ud.distance.toFixed(2)}"`;
+                        } else if (ud.type === 'vertex') {
+                            const pos = hitObj.position;
+                            this.store.tooltipText = `System: ${sysName}\nNode Elev:\nX: ${pos.x.toFixed(2)}\nY: ${pos.y.toFixed(2)}\nZ: ${pos.z.toFixed(2)}\nFitting: ${ud.fitting || 'joint'}`;
+                        }
+                    }
+                }
+            } else {
+                this.store.tooltipVisible = false;
+            }
+        }
+
+        if (this.store.appMode === 'guide') {
+            const pt = this.getIntersectPoint(event);
+            if (!pt) return;
+            this.lastIntersectPoint = pt.clone();
+
+            let finalPt = pt.clone();
+
+            if (!this.guideState.startPoint) {
+                if (this.guideState.ghostLine) {
+                    this.engine.scene.remove(this.guideState.ghostLine);
+                    this.guideState.ghostLine.geometry.dispose();
+                }
+                this.guideState.ghostLine = this.buildInfiniteLine(finalPt, this.store.activeAxis);
+                this.engine.scene.add(this.guideState.ghostLine);
+            } else {
+                if (this.store.lengthBuffer.length > 0) {
+                    const val = parseFloat(this.store.lengthBuffer);
+                    if (!isNaN(val)) {
+                        const dir = new THREE.Vector3().copy(pt).sub(this.guideState.startPoint);
+                        if (this.store.activeAxis === 'x') {
+                            if (Math.abs(dir.y) > Math.abs(dir.z)) {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.y += (Math.sign(dir.y) || 1) * val;
+                            } else {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.z += (Math.sign(dir.z) || 1) * val;
+                            }
+                        } else if (this.store.activeAxis === 'y') {
+                            if (Math.abs(dir.y) > Math.abs(dir.x)) {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.y += (Math.sign(dir.y) || 1) * val;
+                            } else {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.x += (Math.sign(dir.x) || 1) * val;
+                            }
+                        } else if (this.store.activeAxis === 'z') {
+                            if (Math.abs(dir.z) > Math.abs(dir.x)) {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.z += (Math.sign(dir.z) || 1) * val;
+                            } else {
+                                finalPt.copy(this.guideState.startPoint);
+                                finalPt.x += (Math.sign(dir.x) || 1) * val;
+                            }
+                        }
+                    }
+                } else {
+                    if (this.store.activeAxis === 'x') finalPt.x = this.guideState.startPoint.x;
+                    if (this.store.activeAxis === 'y') finalPt.z = this.guideState.startPoint.z;
+                    if (this.store.activeAxis === 'z') finalPt.y = this.guideState.startPoint.y;
+                }
+
+                if (this.guideState.ghostLine) {
+                    this.engine.scene.remove(this.guideState.ghostLine);
+                    this.guideState.ghostLine.geometry.dispose();
+                }
+                this.guideState.ghostLine = this.buildInfiniteLine(finalPt, this.store.activeAxis);
+                this.engine.scene.add(this.guideState.ghostLine);
+
+                const dist = (this.store.activeAxis === 'x') ? Math.hypot(finalPt.y - this.guideState.startPoint.y, finalPt.z - this.guideState.startPoint.z)
+                    : (this.store.activeAxis === 'y') ? Math.hypot(finalPt.y - this.guideState.startPoint.y, finalPt.x - this.guideState.startPoint.x)
+                        : Math.hypot(finalPt.x - this.guideState.startPoint.x, finalPt.z - this.guideState.startPoint.z);
+
+                this.store.lengthBuffer = dist.toFixed(2);
+                this.lastIntersectPoint = finalPt.clone();
+            }
             return;
         }
 
@@ -578,6 +762,8 @@ export class InteractionManager {
                         this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== g);
                     } else if (g instanceof THREE.Mesh) {
                         this.buildStructures = this.buildStructures.filter(s => s !== g);
+                    } else if (g instanceof THREE.LineSegments && g.userData && g.userData.type === 'guide') {
+                        this.guideState.activeLines = this.guideState.activeLines.filter(l => l !== g);
                     }
                 });
                 this.selectedElements = [];
@@ -591,7 +777,34 @@ export class InteractionManager {
         // Numeric Injection
         const isNumericOrControl = e.key === '-' || e.key === '.' || e.key === 'Backspace' || e.key === 'Enter' || (e.key >= '0' && e.key <= '9');
         if (!e.ctrlKey && !e.metaKey && !e.shiftKey && isNumericOrControl) {
-            // Only allow length injection if we have started drawing
+            // Guide length injection
+            if (this.store.appMode === 'guide' && this.guideState.startPoint) {
+                if (e.key === 'Backspace') {
+                    if (this.store.lengthBuffer.length > 0) {
+                        this.store.lengthBuffer = this.store.lengthBuffer.slice(0, -1);
+                    }
+                } else if (e.key === 'Enter') {
+                    if (this.store.lengthBuffer.length > 0) {
+                        const val = parseFloat(this.store.lengthBuffer);
+                        if (!isNaN(val)) {
+                            const newGuide = this.buildInfiniteLine(this.lastIntersectPoint!.clone(), this.store.activeAxis);
+                            this.engine.scene.add(newGuide);
+                            this.guideState.activeLines.push(newGuide);
+
+                            this.guideState.startPoint = null;
+                            this.store.lengthBuffer = '';
+                            this.store.statusText = `Status: Built guide at ${val} offset.`;
+                        }
+                    }
+                } else {
+                    if (e.key === '-' && this.store.lengthBuffer.length > 0) return;
+                    if (e.key === '.' && this.store.lengthBuffer.includes('.')) return;
+                    this.store.lengthBuffer += e.key;
+                }
+                return;
+            }
+
+            // Draw length injection
             if (this.store.appMode === 'draw' && this.drawState.points.length > 0) {
                 if (e.key === 'Backspace') {
                     if (this.store.lengthBuffer.length > 0) {
@@ -675,6 +888,8 @@ export class InteractionManager {
                 this.store.setAppMode('draw');
             } else if (e.key === 'v' || e.key === 'V') {
                 this.store.setAppMode('select');
+            } else if (e.key === 't' || e.key === 'T') {
+                this.store.setAppMode('guide');
             }
         }
 
