@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePlumberStore } from '../store/plumberStore';
-import { MousePointer2, PenTool, Ruler, Square, PanelLeft, Undo, Redo, Box, Grid2x2 } from 'lucide-vue-next';
+import { MousePointer2, PenTool, Ruler, Square, PanelLeft, Undo, Redo, Box, Grid2x2, Pencil } from 'lucide-vue-next';
 
 const store = usePlumberStore();
 
@@ -23,6 +23,11 @@ function redo() {
 function toggleViewMode() {
     // Simulate W keydown so InteractionManager handles scene traversal
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+}
+
+function toggleEditMode() {
+    // Simulate Tab keydown so InteractionManager handles Edit Mode toggle
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
 }
 </script>
 
@@ -53,15 +58,25 @@ function toggleViewMode() {
     </button>
     <div class="divider"></div>
 
-    <!-- ─── View Mode Badge ──────────────────────────────────────── -->
+    <!-- ─── View Mode Badge (render toggle) ─────────────────────────── -->
     <button
       class="view-mode-btn"
       :class="{ wireframe: store.isWireframeMode }"
       @click="toggleViewMode"
-      :title="`Toggle View Mode (W) — Currently: ${store.isWireframeMode ? 'Wireframe' : 'Object Mode'}`"
+      :title="`Toggle Render Mode (W) — Currently: ${store.isWireframeMode ? 'Wireframe' : 'Solid'}`"
     >
       <Grid2x2 v-if="store.isWireframeMode" :size="16" />
       <Box v-else :size="16" />
+    </button>
+
+    <!-- ─── Edit Mode Badge (selection depth toggle) ──────────────────── -->
+    <button
+      class="edit-mode-btn"
+      :class="{ active: store.isEditMode }"
+      @click="toggleEditMode"
+      :title="`Toggle Edit Mode (Tab) — Currently: ${store.isEditMode ? 'Edit Mode' : 'Object Mode'}`"
+    >
+      <Pencil :size="16" />
     </button>
   </div>
 </template>
@@ -152,5 +167,39 @@ function toggleViewMode() {
     background: #2d2d44;
     border-color: #818cf8;
     color: #c7d2fe;
+}
+
+/* ─── Edit Mode Badge (Tab) ──────────────────────────────────── */
+.edit-mode-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1.5px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.edit-mode-btn:hover {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+    color: #111827;
+}
+
+.edit-mode-btn.active {
+    background: #431407;
+    border-color: #f97316;
+    color: #fdba74;
+    box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.25);
+}
+
+.edit-mode-btn.active:hover {
+    background: #7c2d12;
+    border-color: #fb923c;
+    color: #fed7aa;
 }
 </style>

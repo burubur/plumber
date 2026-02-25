@@ -31,11 +31,29 @@ export class InteractionManager {
     private isBoxSelecting = false;
     private boxStartPos = new THREE.Vector2();
     private lastClickTime: number = 0;
+    private clickCount: number = 0;
     private isWireframeMode: boolean = false;
     private sharedWireframeMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.3 });
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
     private activeBlinkingMeshes: THREE.Object3D[] = [];
+
+    // ── Chord key state ───────────────────────────────────────────────────────
+    // Pressing two axis keys quickly (≤400 ms) selects a plane + direction:
+    //   Z→X  =  XY floor plane, X direction   (same as plain X)
+    //   Z→Y  =  XY floor plane, Y direction   (same as plain Y)
+    //   X→Y  =  YZ side-wall plane, Y direction   (NEW)
+    //   X→Z  =  YZ side-wall plane, Z direction   (NEW)
+    //   Y→X  =  XZ back-wall plane, X direction   (NEW)
+    //   Y→Z  =  XZ back-wall plane, Z direction   (NEW)
+    // A single key alone falls back to existing single-axis behavior.
+    private chordFirstKey: 'x' | 'y' | 'z' | null = null;
+    private chordTimer: ReturnType<typeof setTimeout> | null = null;
+    private readonly CHORD_MS = 400; // maximum gap between first and second key
+
+    // Extended draw mode: null = use store.activeAxis only (legacy modes)
+    // Values align with the chord table above.
+    private drawConstraint: 'xy-x' | 'xy-y' | 'yz-y' | 'yz-z' | 'xz-x' | 'xz-z' | null = null;
 
     private selectionBoxEl: HTMLElement | null = null;
     public stateManager!: StateManager;
@@ -43,6 +61,8 @@ export class InteractionManager {
     constructor(engine: PlumberEngine) {
         this.engine = engine;
         this.store = usePlumberStore();
+        // Raise Points threshold so wireframe joint dots are reliably selectable by click
+        this.raycaster.params.Points = { threshold: 0.25 };
 
         // Try creating standard DOM selection box if it doesn't exist
         this.selectionBoxEl = document.getElementById('selection-box');
@@ -154,8 +174,8 @@ export class InteractionManager {
     public update() {
         if (this.activeBlinkingMeshes.length > 0) {
             const time = Date.now();
-            // Solid mode: gentle pulse between 0.6 and 1.0
-            const solidOpacity = 0.6 + 0.4 * ((Math.sin(time / 150) + 1) / 2);
+            // Solid mode: pronounced pulse between 0.2 and 1.0
+            const solidOpacity = 0.2 + 0.8 * ((Math.sin(time / 150) + 1) / 2);
             // Wireframe mode: wide pulse between 0.15 and 1.0 so thin lines/dots are clearly visible
             const wireOpacity = 0.15 + 0.85 * ((Math.sin(time / 150) + 1) / 2);
 
@@ -177,59 +197,61 @@ export class InteractionManager {
     private updateSelectionState() {
         this.store.hasVertexSelected = this.selectedElements.some(el => el.type === 'vertex');
 
-        // Reset previously blinking meshes back to 1.0 opacity
+        // Reset previously blinking meshes back to full opacity
         this.activeBlinkingMeshes.forEach(mesh => {
             const materials = Array.isArray((mesh as any).material) ? (mesh as any).material : [(mesh as any).material];
             materials.forEach((mat: any) => {
                 const material = mat as THREE.Material;
-                if (material) {
-                    material.opacity = 1.0;
-                }
+                if (material) material.opacity = 1.0;
             });
         });
         this.activeBlinkingMeshes = [];
 
-        // Collect the set of selected pipe groups so we can add their wireframe visuals in one pass
-        const selectedPipeGroups = new Set<THREE.Group>();
-
-        // Identify currently selected meshes for blinking
+        // ── Enroll selected meshes for blinking ──────────────────────────────────
+        // For each selected element we enroll BOTH the solid mesh AND its wireframe
+        // sibling so the blink is visible in Solid mode AND Wireframe mode without
+        // any extra branch on the current render toggle.
         this.selectedElements.forEach(s => {
-            if (s.object && (s.object instanceof THREE.Mesh || s.object instanceof THREE.Line || s.object instanceof THREE.Points)) {
-                this.activeBlinkingMeshes.push(s.object);
-            } else if (s.pipeGroup) {
-                selectedPipeGroups.add(s.pipeGroup);
-                s.pipeGroup.children.forEach(child => {
-                    if (child.userData && child.userData.type === s.type) {
-                        if (s.type === 'vertex' && child.userData.index === s.index) {
-                            if (child.visible) {
-                                if (child instanceof THREE.Mesh || child instanceof THREE.Points) this.activeBlinkingMeshes.push(child);
-                                else if (child instanceof THREE.Group) { // like valves
-                                    child.children.forEach(subC => { if (subC.visible && (subC instanceof THREE.Mesh || subC instanceof THREE.Points)) this.activeBlinkingMeshes.push(subC); });
-                                }
-                            }
-                        } else if (s.type === 'edge' && child.userData.startIndex === s.startIndex && child.userData.endIndex === s.endIndex) {
-                            if (child.visible && (child instanceof THREE.Mesh || child instanceof THREE.Line)) this.activeBlinkingMeshes.push(child);
-                        }
-                    }
-                });
+            if (!s.pipeGroup) {
+                // Structure / guide — blink the object directly if present
+                if (s.object && (s.object instanceof THREE.Mesh || s.object instanceof THREE.Points))
+                    this.activeBlinkingMeshes.push(s.object);
+                return;
             }
-        });
 
-        // ── Wireframe-mode selection blink ──────────────────────────────────────
-        // In wireframe mode the solid meshes are hidden, so the blink loop above
-        // finds nothing to animate for pipe groups. Instead we collect the
-        // isWireframeVisual children (Points dots + LineSegment lines) of every
-        // selected group so the selection is still visible and blinking.
-        if (this.isWireframeMode && selectedPipeGroups.size > 0) {
-            selectedPipeGroups.forEach(group => {
-                group.children.forEach(child => {
-                    if (child.userData?.isWireframeVisual && child.visible &&
-                        (child instanceof THREE.Points || child instanceof THREE.Line)) {
-                        this.activeBlinkingMeshes.push(child);
-                    }
-                });
+            const group = s.pipeGroup;
+
+            // Helper: add a child (or its sub-children for Group fittings) to the blink list
+            const enroll = (child: THREE.Object3D) => {
+                if (child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Line) {
+                    this.activeBlinkingMeshes.push(child);
+                } else if (child instanceof THREE.Group) {
+                    // Compound fittings (valve body+wheel, elbow sub-meshes, etc.)
+                    child.children.forEach(sub => {
+                        if (sub instanceof THREE.Mesh || sub instanceof THREE.Points)
+                            this.activeBlinkingMeshes.push(sub);
+                    });
+                }
+            };
+
+            // Walk every child of the group — collect matching sub-element (solid + wireframe sibling)
+            group.children.forEach(child => {
+                const ud = child.userData;
+                if (!ud?.type) return;
+
+                const isVertex = ud.type === 'vertex';
+                const isEdge = ud.type === 'edge';
+
+                const matchesVertex = isVertex && s.type === 'vertex' && ud.index === s.index;
+                const matchesEdge = isEdge && s.type === 'edge' &&
+                    ud.startIndex === s.startIndex &&
+                    ud.endIndex === s.endIndex;
+
+                if (matchesVertex || matchesEdge) {
+                    enroll(child); // enroll regardless of visibility / render mode
+                }
             });
-        }
+        });
     }
 
     private buildInfiniteLine(point: THREE.Vector3, axisCode: string) {
@@ -323,6 +345,40 @@ export class InteractionManager {
                     intersectPoint.z = Math.round(intersectPoint.z); // Snap Z
                     return intersectPoint;
                 }
+            } else if (this.drawConstraint === 'yz-y' || this.drawConstraint === 'yz-z') {
+                // ── Chord: YZ side-wall plane (normal = X axis) ───────────────────
+                const planYZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
+                    new THREE.Vector3(1, 0, 0), lastPt
+                );
+                this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
+                if (intersectPoint) {
+                    intersectPoint.x = lastPt.x; // Lock X (pinned to YZ wall)
+                    if (this.drawConstraint === 'yz-y') {
+                        intersectPoint.z = lastPt.z;              // Lock Z → only Y moves
+                        intersectPoint.y = Math.round(intersectPoint.y);
+                    } else {
+                        intersectPoint.y = lastPt.y;              // Lock Y → only Z moves
+                        intersectPoint.z = Math.round(intersectPoint.z);
+                    }
+                    return intersectPoint;
+                }
+            } else if (this.drawConstraint === 'xz-x' || this.drawConstraint === 'xz-z') {
+                // ── Chord: XZ back-wall plane (normal = Y axis) ───────────────────
+                const planXZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
+                    new THREE.Vector3(0, 1, 0), lastPt
+                );
+                this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
+                if (intersectPoint) {
+                    intersectPoint.y = lastPt.y; // Lock Y (pinned to XZ wall)
+                    if (this.drawConstraint === 'xz-x') {
+                        intersectPoint.z = lastPt.z;              // Lock Z → only X moves
+                        intersectPoint.x = Math.round(intersectPoint.x);
+                    } else {
+                        intersectPoint.x = lastPt.x;              // Lock X → only Z moves
+                        intersectPoint.z = Math.round(intersectPoint.z);
+                    }
+                    return intersectPoint;
+                }
             } else if (this.store.activeAxis === 'f') {
                 // FREE DRAWING
                 const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3()).negate();
@@ -353,17 +409,103 @@ export class InteractionManager {
                     intersectPoint.x = Math.round(intersectPoint.x);
                     intersectPoint.y = Math.round(intersectPoint.y);
 
-                    if (this.store.activeAxis === 'x') {
+                    if (this.store.activeAxis === 'x' || this.drawConstraint === 'xy-x') {
                         intersectPoint.y = lastPt.y; // Lock Y axis
-                    } else if (this.store.activeAxis === 'y') {
+                    } else if (this.store.activeAxis === 'y' || this.drawConstraint === 'xy-y') {
                         intersectPoint.x = lastPt.x; // Lock X axis
                     }
 
                     return intersectPoint;
                 }
             }
+
+            // ── Chord plane modes (side-wall YZ and back-wall XZ) ──────────────────
+            if (this.drawConstraint === 'yz-y' || this.drawConstraint === 'yz-z') {
+                // YZ plane: normal is X axis
+                const planYZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
+                    new THREE.Vector3(1, 0, 0), lastPt
+                );
+                this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
+                if (intersectPoint) {
+                    intersectPoint.x = lastPt.x; // Lock X (on the YZ wall)
+                    if (this.drawConstraint === 'yz-y') {
+                        intersectPoint.z = lastPt.z;             // Lock Z
+                        intersectPoint.y = Math.round(intersectPoint.y);
+                    } else {
+                        intersectPoint.y = lastPt.y;             // Lock Y
+                        intersectPoint.z = Math.round(intersectPoint.z);
+                    }
+                    return intersectPoint;
+                }
+            }
+
+            if (this.drawConstraint === 'xz-x' || this.drawConstraint === 'xz-z') {
+                // XZ plane: normal is Y axis
+                const planXZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
+                    new THREE.Vector3(0, 1, 0), lastPt
+                );
+                this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
+                if (intersectPoint) {
+                    intersectPoint.y = lastPt.y; // Lock Y (on the XZ wall)
+                    if (this.drawConstraint === 'xz-x') {
+                        intersectPoint.z = lastPt.z;             // Lock Z
+                        intersectPoint.x = Math.round(intersectPoint.x);
+                    } else {
+                        intersectPoint.x = lastPt.x;             // Lock X
+                        intersectPoint.z = Math.round(intersectPoint.z);
+                    }
+                    return intersectPoint;
+                }
+            }
         }
         return null;
+    }
+
+    /**
+     * World-space snap: if `pt` is within SNAP_WORLD_DIST of any existing joint,
+     * returns the joint's exact world position so the new pipe endpoint shares the
+     * same coordinate (and therefore auto-connects in autoConnectPipes).
+     * Returns the original point unchanged when no joint is close enough.
+     */
+    private static readonly SNAP_WORLD_DIST = 1.0; // 1 world unit = 1 inch
+
+    /**
+     * Toggle the vertical grid that is most perpendicular to the camera's
+     * current look direction (projected onto XY).
+     * When looking mostly along X → toggle the YZ grid (side wall).
+     * When looking mostly along Y → toggle the XZ grid (back wall).
+     */
+    private toggleVerticalGridByCameraAngle(): void {
+        const camDir = this.engine.camera.getWorldDirection(new THREE.Vector3());
+        // Project to XY and compare magnitudes
+        if (Math.abs(camDir.x) >= Math.abs(camDir.y)) {
+            // Camera mostly faces along X → relevant vertical grid is YZ
+            if (this.engine.gridVerticalYZ) this.engine.gridVerticalYZ.visible = !this.engine.gridVerticalYZ.visible;
+        } else {
+            // Camera mostly faces along Y → relevant vertical grid is XZ
+            if (this.engine.gridVerticalXZ) this.engine.gridVerticalXZ.visible = !this.engine.gridVerticalXZ.visible;
+        }
+    }
+
+    private snapToNearbyJoint(pt: THREE.Vector3): { snapped: THREE.Vector3; wasSnapped: boolean } {
+        let closest: THREE.Vector3 | null = null;
+        let closestDist = InteractionManager.SNAP_WORLD_DIST;
+
+        this.drawState.allPipes.forEach(group => {
+            group.children.forEach(child => {
+                if (child.userData?.type !== 'vertex' || child instanceof THREE.Points) return;
+                const worldPos = new THREE.Vector3();
+                child.getWorldPosition(worldPos);
+                const d = pt.distanceTo(worldPos);
+                if (d < closestDist) {
+                    closestDist = d;
+                    closest = worldPos;
+                }
+            });
+        });
+
+        if (closest) return { snapped: (closest as THREE.Vector3).clone(), wasSnapped: true };
+        return { snapped: pt.clone(), wasSnapped: false };
     }
 
     private finalizeCurrentPipe() {
@@ -393,6 +535,35 @@ export class InteractionManager {
     }
 
     private autoConnectPipes() {
+        // ── Proximity merge ────────────────────────────────────────────────────────
+        // Before building the node map, snap any sourcePoints that are within
+        // SNAP_WORLD_DIST (1 inch) of each other to the same coordinate.
+        // This ensures pipes drawn close but not pixel-perfectly aligned still
+        // share a node and get the correct fitting (Tee, Cross, Elbow, etc.).
+        const MERGE_DIST = InteractionManager.SNAP_WORLD_DIST;
+        const allVertices: { group: THREE.Group; index: number; pos: THREE.Vector3 }[] = [];
+        this.drawState.allPipes.forEach(group => {
+            const pts = (group as any).sourcePoints as THREE.Vector3[];
+            pts.forEach((pt, idx) => allVertices.push({ group, index: idx, pos: pt }));
+        });
+        // Union-find style: merge nearby vertices to a canonical position
+        const canon = new Map<number, THREE.Vector3>(); // vertex array-index → canonical pos
+        for (let i = 0; i < allVertices.length; i++) {
+            if (canon.has(i)) continue;
+            canon.set(i, allVertices[i]!.pos.clone());
+            for (let j = i + 1; j < allVertices.length; j++) {
+                if (canon.has(j)) continue;
+                if (allVertices[i]!.pos.distanceTo(allVertices[j]!.pos) <= MERGE_DIST) {
+                    // Snap j to i's canonical position and write it back
+                    const canonPos = canon.get(i)!;
+                    allVertices[j]!.pos.copy(canonPos);
+                    const pts = (allVertices[j]!.group as any).sourcePoints as THREE.Vector3[];
+                    pts[allVertices[j]!.index]!.copy(canonPos);
+                    canon.set(j, canonPos);
+                }
+            }
+        }
+
         // Build a spatial map: quantised position key → list of (group, vertexIndex) occupants
         const nodeMap = new Map<string, { group: THREE.Group, index: number }[]>();
 
@@ -485,8 +656,11 @@ export class InteractionManager {
                         metaMap.vertex[occ.index].crossDirOut = otherDir.clone();
                     }
                 } else if (autoFitting === 'elbow' && i > 0) {
-                    // Second occupant: assign 'none' — the first occupant renders the physical elbow
+                    // Second occupant: assign 'none' — the first occupant renders the physical elbow.
+                    // Also flag elbowGap so the straight segment on this pipe leaves a gap of
+                    // bendSize (radius*1.5) at the junction — preventing overlap with the elbow curve.
                     assignedFitting = 'none';
+                    metaMap.vertex[occ.index].elbowGap = true;
                 }
 
                 if (!isManualOverride && currentFitting !== assignedFitting) {
@@ -494,6 +668,9 @@ export class InteractionManager {
                     groupsToRebuild.add(occ.group);
                 } else if (!isManualOverride && autoFitting === 'elbow' && i === 0) {
                     // Always rebuild when elbow dirs change, even if fitting type didn't change
+                    groupsToRebuild.add(occ.group);
+                } else if (!isManualOverride && autoFitting === 'elbow' && i > 0) {
+                    // Always rebuild the second occupant when elbowGap was just set
                     groupsToRebuild.add(occ.group);
                 }
             });
@@ -585,16 +762,29 @@ export class InteractionManager {
             if (!pt) return;
 
             if (this.drawState.points.length === 0) {
+                // Snap the start point to a nearby joint if within 1 inch
+                const { snapped, wasSnapped } = this.snapToNearbyJoint(pt);
+                const startPt = wasSnapped ? snapped : pt;
                 this.drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-                this.drawState.tempMarker.position.copy(pt);
+                this.drawState.tempMarker.position.copy(startPt);
                 this.engine.scene.add(this.drawState.tempMarker);
-                this.drawState.points.push(pt.clone());
-                this.store.statusText = `Status: Point set. Dragging. Right-Click to finish.`;
+                this.drawState.points.push(startPt);
+                this.lastIntersectPoint = startPt.clone();
+                this.store.statusText = wasSnapped
+                    ? `Status: Snapped to joint (${startPt.x.toFixed(1)}, ${startPt.y.toFixed(1)}, ${startPt.z.toFixed(1)}). Drag to continue.`
+                    : `Status: Point set. Dragging. Right-Click to finish.`;
             } else {
                 const lastPt = this.drawState.points[this.drawState.points.length - 1];
-                if (lastPt!.distanceTo(pt) < 0.1) return;
+                // Apply world-space snap before accepting the click position
+                const { snapped: snapPt, wasSnapped } = this.snapToNearbyJoint(pt);
+                const finalPt = wasSnapped ? snapPt : pt;
+                if (lastPt!.distanceTo(finalPt) < 0.1) return;
 
-                this.drawState.points.push(pt.clone());
+                this.drawState.points.push(finalPt);
+                this.lastIntersectPoint = finalPt.clone();
+                if (wasSnapped) {
+                    this.store.statusText = `Status: Snapped to joint (${finalPt.x.toFixed(1)}, ${finalPt.y.toFixed(1)}, ${finalPt.z.toFixed(1)}).`;
+                }
 
                 // Generate straight pipe mesh
                 if (this.drawState.activePipe) {
@@ -669,8 +859,13 @@ export class InteractionManager {
             if (event.button !== 0) return;
 
             const now = Date.now();
-            const isDoubleClick = now - this.lastClickTime < 300;
+            if (now - this.lastClickTime < 300) {
+                this.clickCount = Math.min(this.clickCount + 1, 3); // cap at triple-click
+            } else {
+                this.clickCount = 1;
+            }
             this.lastClickTime = now;
+
 
             if (intersects.length > 0) {
                 let hitObj = intersects[0]!.object as THREE.Mesh;
@@ -686,8 +881,13 @@ export class InteractionManager {
                     });
                     this.engine.transformControl.attach(hitObj);
                     this.updateSelectionState();
-                    // Pivot orbit to the clicked point so subsequent swipes orbit around it
-                    this.engine.pivotTo(intersects[0]!.point);
+                    // Pivot orbit to the object's bounding-box centre (keeps camera distance = no zoom change)
+                    {
+                        const box = new THREE.Box3().setFromObject(hitObj);
+                        const centre = new THREE.Vector3();
+                        box.getCenter(centre);
+                        this.engine.pivotTo(centre);
+                    }
                     return;
                 }
 
@@ -710,58 +910,168 @@ export class InteractionManager {
                     }
                 }
 
-                if (isDoubleClick) {
-                    // Walk up from the raycast hit until we find the direct child of targetGroup
-                    // that carries the sub-element userData (type: 'vertex' | 'edge').
-                    // This handles all geometry layouts:
-                    //   • hitObj IS the direct child (edge cylinder, invisible joint sphere)
-                    //   • hitObj is a grandchild inside a fitting Group (valve, tee sub-mesh, etc.)
-                    let subEl: THREE.Object3D | null = hitObj;
-                    while (subEl && subEl.parent !== targetGroup) {
-                        subEl = subEl.parent;
+                // ── Helper: resolve a wireframe visual hit to its real sibling ──────────────
+                // In wireframe mode the solid meshes are hidden so the raycast can only hit
+                // wireframe tube meshes / Points dots. Resolve to the real (non-wireframe)
+                // sibling in the same group so selection data is always based on real elements.
+                const resolveWireframeHit = (el: THREE.Object3D | null): { resolved: THREE.Object3D | null; gizmoTarget: THREE.Object3D | null } => {
+                    if (!el?.userData?.isWireframeVisual || !this.isWireframeMode) {
+                        return { resolved: el, gizmoTarget: null };
                     }
+                    const data = el.userData;
+                    const real = targetGroup.children.find(c =>
+                        c.userData?.type === data.type &&
+                        !c.userData?.isWireframeVisual &&
+                        (data.type === 'vertex'
+                            ? c.userData.index === data.index
+                            : c.userData.startIndex === data.startIndex && c.userData.endIndex === data.endIndex)
+                    ) ?? null;
+                    return { resolved: real ?? el, gizmoTarget: el }; // gizmo on the visible wireframe visual
+                };
+
+                // ── Helper: pick the joint/segment directly under the cursor ─────────────
+                const selectSubElement = () => {
+                    let subEl: THREE.Object3D | null = hitObj;
+                    while (subEl && subEl.parent !== targetGroup) subEl = subEl.parent;
+                    const { resolved, gizmoTarget } = resolveWireframeHit(subEl);
+                    subEl = resolved;
 
                     if (subEl && (subEl.userData?.type === 'vertex' || subEl.userData?.type === 'edge') && !subEl.userData?.isWireframeVisual) {
-                        this.selectedElements.push({
+                        const entry = {
                             pipeGroup: targetGroup,
                             type: subEl.userData.type,
                             index: subEl.userData.index,
                             startIndex: subEl.userData.startIndex,
                             endIndex: subEl.userData.endIndex,
                             object: subEl instanceof THREE.Mesh || subEl instanceof THREE.Points ? subEl : undefined,
-                        });
-                        this.engine.transformControl.attach(subEl);
-                        this.store.statusText = `Status: Edit Mode — ${subEl.userData.type === 'vertex' ? `Joint #${subEl.userData.index}` : `Segment ${subEl.userData.startIndex}→${subEl.userData.endIndex}`} selected.`;
+                        };
+
+                        if (event.shiftKey) {
+                            // Shift: accumulate — skip if identical element already in selection
+                            const alreadyIn = this.selectedElements.some(el =>
+                                el.pipeGroup === targetGroup &&
+                                el.type === entry.type &&
+                                el.index === entry.index &&
+                                el.startIndex === entry.startIndex &&
+                                el.endIndex === entry.endIndex
+                            );
+                            if (!alreadyIn) this.selectedElements.push(entry);
+                            // Gizmo cannot meaningfully attach to multiple sub-elements
+                            this.engine.transformControl.detach();
+                            this.store.statusText = `Status: Edit Mode — ${this.selectedElements.length} element(s) selected.`;
+                        } else {
+                            this.selectedElements = [entry];
+                            const attachTarget = gizmoTarget ?? (subEl instanceof THREE.Mesh || subEl instanceof THREE.Points ? subEl : targetGroup);
+                            this.engine.transformControl.attach(attachTarget);
+                            this.store.statusText = `Status: Edit Mode — ${subEl.userData.type === 'vertex' ? `Joint #${subEl.userData.index}` : `Segment ${subEl.userData.startIndex}→${subEl.userData.endIndex}`} selected.`;
+                            const subBox = new THREE.Box3().setFromObject(attachTarget);
+                            const subCentre = new THREE.Vector3();
+                            subBox.getCenter(subCentre);
+                            this.engine.pivotTo(subCentre);
+                        }
                     } else {
-                        // Fallback: double-click on unrecognised geometry → select whole group
+                        // Fallback: unrecognised geometry → select whole group
                         targetGroup.children.forEach(child => {
                             if (child.userData?.type && !child.userData?.isWireframeVisual) {
-                                this.selectedElements.push({
-                                    pipeGroup: targetGroup,
-                                    type: child.userData.type,
-                                    index: child.userData.index,
-                                    startIndex: child.userData.startIndex,
-                                    endIndex: child.userData.endIndex,
-                                });
+                                this.selectedElements.push({ pipeGroup: targetGroup, type: child.userData.type, index: child.userData.index, startIndex: child.userData.startIndex, endIndex: child.userData.endIndex });
                             }
                         });
                         this.engine.transformControl.attach(targetGroup);
-                        this.store.statusText = `Status: Object Selected.`;
+                        this.store.statusText = 'Status: Edit Mode — Object selected (click a sub-element).';
                     }
-                } else {
+                };
+
+                // ── Helper: select the whole pipe group ──────────────────────────────────
+                const selectWholeGroup = () => {
                     targetGroup.children.forEach(child => {
                         if (child.userData?.type && !child.userData?.isWireframeVisual) {
-                            this.selectedElements.push({
-                                pipeGroup: targetGroup,
-                                type: child.userData.type,
-                                index: child.userData.index,
-                                startIndex: child.userData.startIndex,
-                                endIndex: child.userData.endIndex,
-                            });
+                            this.selectedElements.push({ pipeGroup: targetGroup, type: child.userData.type, index: child.userData.index, startIndex: child.userData.startIndex, endIndex: child.userData.endIndex });
                         }
                     });
                     this.engine.transformControl.attach(targetGroup);
-                    this.store.statusText = `Status: Object Selected.`;
+                    this.store.statusText = 'Status: Object Mode — Pipe selected.';
+                };
+
+                // Click dispatch (works in both Solid and Wireframe render modes):
+                //  • Single-click  → select whole pipe group (Object Mode)
+                //  • Double-click  → enter Edit Mode, select the exact joint or segment under cursor
+                //  • Triple-click  → from a segment, promote to the closest joint (vertex) to the hit point
+                const isDoubleClick = this.clickCount === 2;
+                const isTripleClick = this.clickCount === 3;
+                // Reset after triple so a 4th click behaves like a fresh single-click
+                if (isTripleClick) this.clickCount = 0;
+
+                // ── Helper: select closest vertex to the ray-hit point (for triple-click) ─
+                const selectClosestVertex = (hitPoint: THREE.Vector3) => {
+                    // Collect all vertex children of the group (skip wireframe visuals)
+                    const vertices = targetGroup.children.filter(c =>
+                        c.userData?.type === 'vertex' && !c.userData?.isWireframeVisual
+                    );
+                    if (vertices.length === 0) { selectSubElement(); return; }
+
+                    // Find the vertex whose world position is closest to the ray-hit point
+                    let closest: THREE.Object3D | null = null;
+                    let closestDist = Infinity;
+                    const vWorld = new THREE.Vector3();
+                    vertices.forEach(v => {
+                        v.getWorldPosition(vWorld);
+                        const d = vWorld.distanceTo(hitPoint);
+                        if (d < closestDist) { closestDist = d; closest = v; }
+                    });
+
+                    if (!closest) { selectSubElement(); return; }
+                    const v = closest as THREE.Object3D;
+                    const entry = {
+                        pipeGroup: targetGroup,
+                        type: 'vertex' as const,
+                        index: v.userData.index,
+                        startIndex: undefined as number | undefined,
+                        endIndex: undefined as number | undefined,
+                        object: v instanceof THREE.Mesh || v instanceof THREE.Points ? v : undefined,
+                    };
+
+                    if (event.shiftKey) {
+                        // Shift: accumulate — skip if already selected
+                        const alreadyIn = this.selectedElements.some(el =>
+                            el.pipeGroup === targetGroup &&
+                            el.type === 'vertex' &&
+                            el.index === v.userData.index
+                        );
+                        if (!alreadyIn) this.selectedElements.push(entry);
+                        this.engine.transformControl.detach();
+                        this.store.statusText = `Status: Edit Mode — ${this.selectedElements.length} element(s) selected.`;
+                    } else {
+                        this.selectedElements = [entry];
+                        this.engine.transformControl.attach(v instanceof THREE.Mesh || v instanceof THREE.Points ? v : targetGroup);
+                        this.store.statusText = `Status: Edit Mode — Joint #${v.userData.index} selected (triple-click).`;
+                        const vBox = new THREE.Box3().setFromObject(v);
+                        const vCentre = new THREE.Vector3();
+                        vBox.getCenter(vCentre);
+                        this.engine.pivotTo(vCentre);
+                    }
+                };
+
+                if (isTripleClick) {
+                    // Triple-click: enter Edit Mode, pick the closest joint to the hit point
+                    this.store.isEditMode = true;
+                    this.selectedElements = [];
+                    this.engine.transformControl.detach();
+                    const hitPoint = intersects[0]!.point.clone();
+                    selectClosestVertex(hitPoint);
+                } else if (isDoubleClick) {
+                    // Double-click: enter Edit Mode, select the exact sub-element under cursor
+                    this.store.isEditMode = true;
+                    this.selectedElements = [];
+                    this.engine.transformControl.detach();
+                    selectSubElement();
+                } else {
+                    // Single-click: select whole group (Object Mode)
+                    if (!this.store.isEditMode) {
+                        selectWholeGroup();
+                    } else {
+                        // Already in Edit Mode — single-click picks the sub-element
+                        selectSubElement();
+                    }
                 }
 
                 this.updateSelectionState();
@@ -1339,7 +1649,20 @@ export class InteractionManager {
                 }
             });
             this.updateSelectionState(); // refresh active blinking to toggle visuals
-            this.store.statusText = `Status: View Mode - ${this.isWireframeMode ? 'Wireframe (Lines/Dots)' : 'Solid Render'}`;
+            this.store.statusText = `Status: Render Mode — ${this.isWireframeMode ? 'Wireframe' : 'Solid'}`;
+        }
+
+        // Tab: toggle Edit Mode / Object Mode (selection depth, independent of render mode)
+        if (e.key === 'Tab') {
+            e.preventDefault(); // prevent browser focus traversal
+            this.store.isEditMode = !this.store.isEditMode;
+            // Also clear any active selection so the switch feels clean
+            this.selectedElements = [];
+            this.engine.transformControl.detach();
+            this.updateSelectionState();
+            this.store.statusText = this.store.isEditMode
+                ? 'Status: Edit Mode — click a joint or segment to select it.'
+                : 'Status: Object Mode — click a pipe to select it.';
         }
 
         if (e.key === 'o' || e.key === 'O') {
@@ -1447,16 +1770,109 @@ export class InteractionManager {
             // Axis shortcuts
             if (e.key === 'x' || e.key === 'X') {
                 if (this.store.appMode === 'select') this.store.setAppMode('draw');
-                this.store.setActiveAxis('x');
-                if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [X-Axis] lock.`;
+
+                if (this.chordFirstKey && this.chordFirstKey !== 'x') {
+                    // ── Second key of a chord ──────────────────────────────────────────
+                    clearTimeout(this.chordTimer!);
+                    const first = this.chordFirstKey;
+                    this.chordFirstKey = null;
+                    this.chordTimer = null;
+
+                    if (first === 'z') {
+                        // Z→X: XY floor + X direction (same effect as plain X)
+                        this.drawConstraint = 'xy-x';
+                        this.store.setActiveAxis('x');
+                        this.store.statusText = 'Status: [Z-plane · X rail] — drawing on floor (XY) along X.';
+                    } else if (first === 'y') {
+                        // Y→X: XZ back-wall + X direction
+                        this.drawConstraint = 'xz-x';
+                        this.store.setActiveAxis('f'); // disable single-axis locks
+                        this.store.statusText = 'Status: [Y-plane · X rail] — drawing on back wall (XZ) along X.';
+                    }
+                } else {
+                    // ── First key (or solo press) — start chord window ─────────────
+                    this.chordFirstKey = 'x';
+                    if (this.chordTimer) clearTimeout(this.chordTimer);
+                    this.chordTimer = setTimeout(() => {
+                        // No second key arrived: treat as plain X
+                        this.chordFirstKey = null;
+                        this.chordTimer = null;
+                        this.drawConstraint = null;
+                        this.store.setActiveAxis('x');
+                        if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [X-Axis] lock.';
+                    }, this.CHORD_MS);
+                    // X draws on the floor (XY plane) → show the horizontal grid
+                    if (this.engine.gridHorizontal) this.engine.gridHorizontal.visible = !this.engine.gridHorizontal.visible;
+                }
+
             } else if (e.key === 'y' || e.key === 'Y') {
                 if (this.store.appMode === 'select') this.store.setAppMode('draw');
-                this.store.setActiveAxis('y');
-                if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Y-Axis / Depth] lock.`;
+
+                if (this.chordFirstKey && this.chordFirstKey !== 'y') {
+                    clearTimeout(this.chordTimer!);
+                    const first = this.chordFirstKey;
+                    this.chordFirstKey = null;
+                    this.chordTimer = null;
+
+                    if (first === 'z') {
+                        // Z→Y: XY floor + Y direction (same effect as plain Y)
+                        this.drawConstraint = 'xy-y';
+                        this.store.setActiveAxis('y');
+                        this.store.statusText = 'Status: [Z-plane · Y rail] — drawing on floor (XY) along Y.';
+                    } else if (first === 'x') {
+                        // X→Y: YZ side-wall + Y direction
+                        this.drawConstraint = 'yz-y';
+                        this.store.setActiveAxis('f');
+                        this.store.statusText = 'Status: [X-plane · Y rail] — drawing on side wall (YZ) along Y.';
+                    }
+                } else {
+                    this.chordFirstKey = 'y';
+                    if (this.chordTimer) clearTimeout(this.chordTimer);
+                    this.chordTimer = setTimeout(() => {
+                        this.chordFirstKey = null;
+                        this.chordTimer = null;
+                        this.drawConstraint = null;
+                        this.store.setActiveAxis('y');
+                        if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [Y-Axis / Depth] lock.';
+                    }, this.CHORD_MS);
+                    // Y draws on the floor (XY plane) → show the horizontal grid
+                    if (this.engine.gridHorizontal) this.engine.gridHorizontal.visible = !this.engine.gridHorizontal.visible;
+                }
+
             } else if (e.key === 'z' || e.key === 'Z') {
                 if (this.store.appMode === 'select') this.store.setAppMode('draw');
-                this.store.setActiveAxis('z');
-                if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Z-Axis / Vertical] lock.`;
+
+                if (this.chordFirstKey && this.chordFirstKey !== 'z') {
+                    clearTimeout(this.chordTimer!);
+                    const first = this.chordFirstKey;
+                    this.chordFirstKey = null;
+                    this.chordTimer = null;
+
+                    if (first === 'x') {
+                        // X→Z: YZ side-wall + Z direction
+                        this.drawConstraint = 'yz-z';
+                        this.store.setActiveAxis('f');
+                        this.store.statusText = 'Status: [X-plane · Z rail] — drawing on side wall (YZ) along Z.';
+                    } else if (first === 'y') {
+                        // Y→Z: XZ back-wall + Z direction
+                        this.drawConstraint = 'xz-z';
+                        this.store.setActiveAxis('f');
+                        this.store.statusText = 'Status: [Y-plane · Z rail] — drawing on back wall (XZ) along Z.';
+                    }
+                } else {
+                    this.chordFirstKey = 'z';
+                    if (this.chordTimer) clearTimeout(this.chordTimer);
+                    this.chordTimer = setTimeout(() => {
+                        this.chordFirstKey = null;
+                        this.chordTimer = null;
+                        this.drawConstraint = null;
+                        this.store.setActiveAxis('z');
+                        if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [Z-Axis / Vertical] lock.';
+                    }, this.CHORD_MS);
+                    // Z draws vertically → show the wall grid the camera faces
+                    this.toggleVerticalGridByCameraAngle();
+                }
+
             } else if (e.key === 'f' || e.key === 'F') {
                 this.store.setActiveAxis('f');
                 if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Free / Diagonal] lock.`;
@@ -1529,6 +1945,9 @@ export class InteractionManager {
             }
         });
 
+        // Snapshot what was selected before rebuilding (to restore precisely after)
+        const prevSelected = this.selectedElements.map(s => ({ ...s }));
+
         groupsToRebuild.forEach(group => {
             const color = (group as any).materialColor;
             const radius = (group as any).pipeRadius;
@@ -1542,20 +1961,46 @@ export class InteractionManager {
             this.engine.scene.add(newGroup);
             this.drawState.allPipes.push(newGroup);
 
-            if (this.engine.transformControl.object === group) {
-                this.engine.transformControl.detach();
-                this.engine.transformControl.attach(newGroup);
+            // Restore selection on the new group, preserving Edit Mode precision.
+            this.engine.transformControl.detach();
+            this.engine.transformControl.attach(newGroup);
+            this.selectedElements = this.selectedElements.filter(s => s.pipeGroup !== group);
 
-                // Re-select all children that were previously selected (a rough approximation, just selects all)
-                this.selectedElements = [];
+            if (this.store.isEditMode) {
+                // Edit Mode: restore only the exact sub-element(s) by type+index so the user sees the
+                // colored joint/segment still highlighted after the rebuild.
+                prevSelected
+                    .filter(s => s.pipeGroup === group)
+                    .forEach(prev => {
+                        const match = newGroup.children.find(c =>
+                            c.userData?.type === prev.type &&
+                            !c.userData?.isWireframeVisual &&
+                            (prev.type === 'vertex'
+                                ? c.userData.index === prev.index
+                                : c.userData.startIndex === prev.startIndex && c.userData.endIndex === prev.endIndex)
+                        ) ?? null;
+                        if (match) {
+                            this.selectedElements.push({
+                                pipeGroup: newGroup,
+                                type: match.userData.type,
+                                index: match.userData.index,
+                                startIndex: match.userData.startIndex,
+                                endIndex: match.userData.endIndex,
+                                object: match instanceof THREE.Mesh || match instanceof THREE.Points ? match : undefined,
+                            });
+                            this.engine.transformControl.attach(match);
+                        }
+                    });
+            } else {
+                // Object Mode: restore whole-group selection (all children)
                 newGroup.children.forEach(child => {
-                    if (child.userData && child.userData.type) {
+                    if (child.userData?.type && !child.userData?.isWireframeVisual) {
                         this.selectedElements.push({
                             pipeGroup: newGroup,
                             type: child.userData.type,
                             index: child.userData.index,
                             startIndex: child.userData.startIndex,
-                            endIndex: child.userData.endIndex
+                            endIndex: child.userData.endIndex,
                         });
                     }
                 });

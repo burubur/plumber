@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export interface PipeMetaMap {
-    vertex: { [index: number]: { color?: string, fitting?: string, crossDirIn?: THREE.Vector3, crossDirOut?: THREE.Vector3 } };
+    vertex: { [index: number]: { color?: string, fitting?: string, crossDirIn?: THREE.Vector3, crossDirOut?: THREE.Vector3, elbowGap?: boolean } };
     edge: { [index: number]: { color?: string } };
 }
 
@@ -236,7 +236,7 @@ export function createStraightPipeMesh(
         // Add explicit Point for wireframe dot rendering (red = auto-joint/elbow, colored = manual fitting)
         const colorHex = (vFitting === 'joint' || vFitting === 'elbow') ? 0xff0000 : new THREE.Color(vColor).getHex();
         const ptGeo = new THREE.BufferGeometry().setFromPoints([points[i]!]);
-        const ptMat = new THREE.PointsMaterial({ color: colorHex, size: Math.max(0.1, radius * 1.5), sizeAttenuation: true });
+        const ptMat = new THREE.PointsMaterial({ color: colorHex, size: Math.max(0.15, radius * 2.5), sizeAttenuation: true });
         const ptMesh = new THREE.Points(ptGeo, ptMat);
         ptMesh.userData = { type: 'vertex', index: i, color: vColor, fitting: vFitting, isWireframeVisual: true };
         ptMesh.visible = false;
@@ -247,7 +247,9 @@ export function createStraightPipeMesh(
             if (distance === 0) continue;
 
             let startOffset = 0;
-            if (vFitting === 'elbow') startOffset = radius * 1.5;
+            // Apply gap when this vertex is an elbow (rendered here) OR when it is the
+            // silent endpoint of a cross-pipe elbow rendered on the other pipe group.
+            if (vFitting === 'elbow' || metaMap.vertex[i]?.elbowGap) startOffset = radius * 1.5;
 
             let nextFitting = metaMap.vertex[i + 1]?.fitting || 'joint';
             if (nextFitting === 'joint' && i + 1 > 0 && i + 1 < points.length - 1) {
@@ -270,7 +272,9 @@ export function createStraightPipeMesh(
             }
 
             let endOffset = 0;
-            if (nextFitting === 'elbow') endOffset = radius * 1.5;
+            // Apply gap when the next vertex is an elbow (rendered there) OR when it is the
+            // silent endpoint of a cross-pipe elbow rendered on the other pipe group.
+            if (nextFitting === 'elbow' || metaMap.vertex[i + 1]?.elbowGap) endOffset = radius * 1.5;
 
             const activeDistance = Math.max(0.001, distance - startOffset - endOffset);
             if (activeDistance > 0.001) {
@@ -286,13 +290,22 @@ export function createStraightPipeMesh(
                 segment.lookAt(points[i + 1]!);
                 group.add(segment);
 
-                // Add explicit Line representation for wireframe pipe segment rendering
-                const lineGeo = new THREE.BufferGeometry().setFromPoints([points[i]!, points[i + 1]!]);
-                const lineMat = new THREE.LineBasicMaterial({ color: eColor });
-                const lineSeg = new THREE.Line(lineGeo, lineMat);
-                lineSeg.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset, isWireframeVisual: true };
-                lineSeg.visible = false;
-                group.add(lineSeg);
+                // Add thin cylinder mesh as wireframe segment representation.
+                // THREE.Line is capped at 1px on all WebGL platforms; a cylinder gives real thickness.
+                const wireRadius = Math.max(0.008, radius * 0.12); // ~12% of pipe radius — slender but visible
+                const wireGeo = new THREE.CylinderGeometry(wireRadius, wireRadius, activeDistance, 6, 1);
+                const wireMat = new THREE.MeshBasicMaterial({ color: eColor });
+                const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+                // CylinderGeometry is Y-axis aligned by default; align it between the two points
+                const wireMid = points[i]!.clone().add(dir.clone().multiplyScalar(startOffset + activeDistance / 2));
+                wireMesh.position.copy(wireMid);
+                wireMesh.quaternion.setFromUnitVectors(
+                    new THREE.Vector3(0, 1, 0), // cylinder default axis
+                    dir.clone().normalize(),
+                );
+                wireMesh.userData = { type: 'edge', startIndex: i, endIndex: i + 1, color: eColor, distance, startOffset, endOffset, isWireframeVisual: true };
+                wireMesh.visible = false;
+                group.add(wireMesh);
             }
         }
     }

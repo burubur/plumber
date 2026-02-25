@@ -24,8 +24,13 @@ export const usePlumberStore = defineStore('plumber', {
         canUndo: false,
         canRedo: false,
 
-        // View mode (toggled by W key)
+        // View mode (toggled by W key) — render mode only, independent of selection mode
         isWireframeMode: false,
+
+        // Selection depth mode (toggled by Tab key)
+        // false = Object Mode: clicks select whole pipe groups
+        // true  = Edit Mode:   clicks select individual joints / segments
+        isEditMode: false,
 
         // Simple arrays/objects that don't need deep reactivity can be kept out of state, 
         // or stored as opaque objects if needed by the UI. For performance with Three.js objects,
