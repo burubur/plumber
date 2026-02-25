@@ -62,9 +62,10 @@ To effortlessly build structural plumbing networks, generating elements relies o
 
 4. **Complex Fittings & Terminal Ends (Tees, Crosses, Valves, Reducers, Sockets, Taps)**
    - **How to Create:** These require *Explicit Geometry Overrides*.
-   - **Step 1:** Select the overarching pipe network (Single-Click).
-   - **Step 2:** Focus directly on the specific joint, intersection, or terminal open end where the fitting should go and enter **Edit Mode** (Double-Click the joint).
-   - **Step 3:** The mechanical component is now actively targeted. Click the desired catalog button on the left Fittings Catalog sidebar (e.g., "Tee", "Valve", "Reducer", "Faucet Socket") to instantly override the joint's geometry natively. Users should ensure every open end is manually assigned an appropriate terminal closure.
+   - **Step 1:** Single-click a pipe to select it (Object Mode — whole group highlighted).
+   - **Step 2:** Double-click the **same pipe** to drill into **Edit Mode** — the specific joint or segment directly under the cursor is immediately selected for you.
+   - **Step 3 (Optional):** In Edit Mode, single-click a different joint or segment within the same group to move focus without leaving Edit Mode. Double-click again to drill back out to Object Mode.
+   - **Step 4:** Once a joint is selected in Edit Mode, click the desired catalog button on the left Fittings Catalog sidebar (e.g., "Tee", "Valve", "Reducer", "Faucet Socket") to instantly override the joint's geometry. Users should ensure every open end is manually assigned an appropriate terminal closure.
 
 ## 5. User Journeys & Feature Requirements
 
@@ -89,12 +90,19 @@ To effortlessly build structural plumbing networks, generating elements relies o
 
 ### Journey 3: Granular Editing & Dynamic View Modes
 **As a** user, **I want to** precisely select pipeline nodes or segments, switch views to clearly see endpoints, and selectively delete them, **so that** I can correct routing mistakes logically.
-- **Dynamic View/Edit Modes:** 
-  - **View Mode (Single Click):** Clicking a pipe explicitly auto-selects the *entire* overarching pipe component, isolating it for moving or global coloring.
-  - **Edit Mode (Double Click):** Double-clicking any part of a pipe (a joint sphere, edge cylinder, or sub-mesh inside a fitting group) enters Edit Mode and **selects only that one sub-element** — the specific joint (`Joint #N`) or segment (`Segment N→N+1`) under the cursor. The engine walks up the Three.js parent chain from the raycasted object until it finds the direct child of the pipe group that carries vertex/edge data, correctly resolving nested geometry (e.g. valve bodies, tee sub-meshes). The status bar confirms the selection: `Edit Mode — Joint #2 selected` or `Edit Mode — Segment 1→2 selected`. This element is then the exclusive target for fitting overrides, granular deletion, or gizmo-driven dragging.
-  - **Network Graph Mode (Triple Click):** Triple-clicking an element selects the enormous overarching connected physical pipe graph (all intersecting/joined component pipes).
+- **Two Explicit, Persistent Interaction Modes (independent of render mode):**
+  - **Object Mode** (default — toolbar icon: `Box`, key: `Tab` to switch): A single click on any part of a pipe selects the **entire pipe group** as one atomic unit. This mode never auto-switches based on click speed.
+  - **Edit Mode** (active when orange pencil badge lit — key: `Tab` to switch): A single click selects **only the specific sub-element under the cursor** — the individual joint (`Joint #N`) or segment (`Segment N→N+1`). In Wireframe render mode, clicking a visible tube or joint dot resolves to the underlying real sub-element automatically. The status bar confirms: `Edit Mode — Joint #2 selected` or `Edit Mode — Segment 1→2 selected`. This element is the exclusive target for fitting overrides, granular deletion, or gizmo-driven dragging.
+  - **Click-Count Selection Model (works in Solid and Wireframe modes):**
+    - **Single-click:** Selects the **entire pipe group** (Object Mode). If already in Edit Mode, selects the specific sub-element under the cursor instead.
+    - **Double-click:** Instantly enters **Edit Mode** and selects the **exact joint or segment directly under the cursor** — no pre-selection required, no need to press Tab first.
+    - **Triple-click on a segment:** Enters Edit Mode and selects the **nearest joint (vertex)** to the ray-hit point on that segment — a fast shortcut to grab the endpoint of a segment without having to aim precisely at the small joint sphere.
+    - **Double-click while in Edit Mode + single-click (no Shift):** Moves selection focus to the clicked sub-element.
+  - **The two axes are fully independent:** Wireframe vs Solid render (`W` key) and Object Mode vs Edit Mode (`Tab` key) are separate toggles. A user can be in Wireframe + Edit Mode, Solid + Object Mode, or any other combination simultaneously.
 - **Box Multiple Selection:** Users can click and drag over empty screen space locking a 2D bounding rectangle selecting active elements correctly dynamically.
-- **Multi-Selection (Shift-Click):** The user can specifically hold the `Shift` key while clicking to accumulate and build multiple distinct networks, lines, or granular segments into a combined selection array seamlessly.
+- **Multi-Selection (Shift-Click):**
+  - **Object Mode:** Hold `Shift` and click additional pipe groups to accumulate a multi-group selection.
+  - **Edit Mode:** Hold `Shift` and double-click (or triple-click) additional joints or segments — each unique sub-element is added to the selection. Clicking the same element twice with Shift is a no-op (deduplication). All selected sub-elements blink simultaneously. The status bar shows `N element(s) selected`. The transform gizmo detaches when multiple sub-elements are selected (it cannot meaningfully point to two different positions at once).
 - **Measurement Context / UI Tooltips:** Hovering over a segment actively displays a passive informational tooltip (e.g., `Length: 48" | Size: 2" | System: Cold Water`). Hovering over a vertex dynamically displays its `X, Y, Z` elevation coordinate.
 - **Logical System Groupings (Fluid Types):** Rather than blindly painting unassociated colors, users assign a network exclusively to a specific "System Type" (e.g., Cold Water [Blue], Hot Water [Red], Sanitary Waste [Green]). This logically associates pipeline sections, enforcing system-wide colors and potentially preventing invalid cross-connections natively.
 - **Network Cleaving:** Deleting a joint precisely severs a solid pipeline, logically splitting the network dropping into two independent, structurally resilient pipe groups out of the ashes of the original line.
@@ -120,12 +128,17 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Automatic Restoration:** Reloading immediately restores the full 3D pipeline network transparently retaining accurate layout architecture spanning offline usages securely without databases.
 
 ## 5. UI/UX Canvas Requirements
-- **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. The ground and vertical reference planes use shader-based perceived-infinite grids (single quads with GLSL math) for maximum performance — no geometry subdivisions regardless of scene extent.
+- **Canvas:** 100% viewport width and height (`100vw`, `100vh`). No scrolling bounds. Three reference grids exist as `THREE.GridHelper` objects using high-contrast colors for clear visibility against the pale background:
+  - **Horizontal ground grid** (XY plane, Z = 0): Always visible on load — the primary spatial reference.
+  - **Vertical XZ grid** (Y = 0, the "back wall" facing the Y axis): Hidden on load, revealed by pressing **Y**.
+  - **Vertical YZ grid** (X = 0, the "side wall" facing the X axis): Hidden on load, revealed by pressing **X**.
+  - Pressing the same key again hides the corresponding grid — all three act as independent toggles.
 - **UI Overlay:** Excalidraw-like rounded corner styling dropping light shadows, grouping top tool actions compactly with SVG Lucide icon paths, scaling robust UI components responsive natively avoiding canvas interruptions.
 - **Cursor Feedback:** The cursor feels responsive providing dynamic context cues representing active bounds (crosshairs, pointers) natively.
-- **Selection State Feedback:** A selected object dynamically pulses its opacity to provide unambiguous visual distinction:
-  - **Object Mode:** Solid meshes oscillate smoothly between **60% and 100%** opacity — a gentle shimmer.
-  - **Wireframe Mode:** The selected pipe's wireframe line(s) and dot(s) pulse between **15% and 100%** opacity — a wider, high-contrast flash so thin lines and small dots are unmistakably identified even against a sparse scene.
+- **Selection State Feedback:** A selected object dynamically pulses its opacity to provide unambiguous visual distinction. The blink is active in **both Solid and Wireframe render modes** simultaneously — switching modes mid-selection does not reset the animation:
+  - **Solid mode:** Selected meshes oscillate between **20% and 100%** opacity — a pronounced, deep pulse that makes the selection unmistakable.
+  - **Wireframe mode:** The selected pipe's tube segment(s) and dot(s) pulse between **15% and 100%** opacity — a wide, high-contrast flash so the slender tubes and small dots are unmistakably identified even against a sparse scene.
+  - **Edit Mode blink precision:** Only the **selected sub-element** (one joint or one segment) blinks — not the entire group. Both its solid mesh and wireframe sibling are enrolled in the blink loop so the animation survives render mode switches without re-clicking.
 
 ## 6. Anatomy of Editor
 
@@ -154,17 +167,24 @@ The application precisely mirrors Blender's trackpad and mouse navigation ergono
 - **Three-Finger Swipe**: **Turntable Orbit** — orbits the camera around the pivot using cylindrical Z-up math (azimuth + elevation), while gently snapping `camera.up` back toward world Z with each frame. This acts as a self-correcting realignment tool: after getting disoriented from free trackball rotation, three-finger swiping naturally restores a readable "world looks up" orientation as you orbit.
 
 ### Space View
-- **Perceived-Infinite Horizontal Grid**: A shader-based full-plane grid drawn by a single GLSL fragment shader (2 triangles, zero geometry subdivisions). Grid lines are computed per-pixel using screen-space derivatives (`fwidth`), giving crisp anti-aliased lines at any zoom level. Two grid levels are always visible: a fine **1-unit grid** and a coarser **10-unit grid** for scale reference. Grid fades smoothly with distance so it never shows a hard edge, and auto-scales its fade radius as the camera zooms out. The horizontal grid (XY plane, Z=0) carries colored axis lines: **X = red**, **Y = green**.
-- **Perceived-Infinite Vertical Grids**: Two secondary vertical reference planes (XZ and YZ) rendered with the same shader at reduced opacity (~18%). The XZ plane carries a blue **Z-axis** line at the origin.
+- **Unit System**: `1 world unit = 1 inch (in).` All distances typed, displayed, and computed are in inches. The default pipe radius of `0.25` = ¼ inch (½" diameter = standard ½" NPS pipe). Coordinates shown in tooltips and the status bar are in inches.
+- **Horizontal Ground Grid**: A `THREE.GridHelper` on the XY plane (Z-up, Z=0) rendered at **85% opacity**. **Each cell = 1 inch.** Coarse accent lines every 10 cells = **10 inches** apart. The total grid spans **100 × 100 inches** (8 ft 4 in). Fine subdivision lines are `#94afc7` and coarse accent lines are `#6b8fa8` — both noticeably darker than the pale `#f1f5f9` CSS background for clear contrast. Carries colored axis indicators: **X = red**, **Y = green**. **Always visible on load; toggles with Z key.**
+- **Vertical Reference Grids**: Two secondary `THREE.GridHelper` planes (XZ and YZ) at **45% opacity** using the same color palette and same 1-inch cell size. The XZ plane sits at Y=0 (back-wall reference, facing Y axis); the YZ plane sits at X=0 (side-wall reference, facing X axis). **Both start hidden on load** and are revealed on demand — Y key toggles XZ grid, X key toggles YZ grid.
 - **Guidelines**: Temporary, conditionally visible infinity-lines extending from active nodes/axes indicating alignment projections while drawing or translating.
 
 ### Shortcuts
 - **Cmd/Ctrl + A**: Select all non-hidden objects identically representing the current rendering view.
 - **Space**: Instantly activate the global 'Select' mode and exit any active drawing states.
 - **P, F**: Rapidly switch contextual placement or free-draw bindings natively.
-- **X, Y, Z**: Rapidly switch axis-locking bindings natively. If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis.
+- **X, Y, Z**: Dual-purpose keys — axis-locking AND grid plane visibility toggle:
+  - **X**: Locks draw axis to X and **shows/hides the YZ plane** reference grid (the vertical wall perpendicular to the X axis, at X = 0).
+  - **Y**: Locks draw axis to Y and **shows/hides the XZ plane** reference grid (the vertical wall perpendicular to the Y axis, at Y = 0).
+  - **Z**: Locks draw axis to Z and **shows/hides the horizontal ground grid** (the XY plane at Z = 0).
+  - The two vertical grids (X and Y) **start hidden** on load — first keypress reveals them; subsequent presses toggle. The horizontal ground grid starts visible as the primary spatial reference and toggles with Z.
+  - If pressed while in 'Select' mode, instantly activates 'Draw' mode on that specific axis (unchanged behaviour).
 - **M**: Trigger move/macro binding.
-- **W**: Switch view mode between wireframe and solid object rendering instantly. Wireframe mode strictly renders pipes as 1px lines and joints/ducts/fittings as individual points (dots). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color. **In wireframe mode, selecting an object makes its lines and dots blink visibly** (15%–100% opacity pulse), giving clear selection feedback even when no solid mesh is rendered.
+- **W**: Toggle **Render Mode** between Wireframe and Solid independently. Wireframe mode renders pipe segments as **slender tube meshes** (~12% of the pipe's radius — thin enough to look like a structural line but thick enough to be clearly visible in WebGL) and joints as individual points (dots, ~2.5× the pipe radius). Dots without assigned structural shapes (defaults/null) evaluate as red, otherwise they cleanly map to their assigned socket color. **In wireframe mode, selecting an object makes its tubes and dots blink visibly** (15%–100% opacity pulse), giving clear selection feedback even when no solid mesh is rendered. Render Mode is completely independent of selection depth (Object/Edit Mode).
+- **Tab**: Toggle **Object Mode ↔ Edit Mode** (selection depth). Clears the current selection on switch so the new mode starts clean. The toolbar badge (pencil icon, orange when active) always reflects the current mode. This toggle is completely independent of the Wireframe/Solid render toggle.
 - **H**: Toggle visibility of XYZ directional axes labels reference within the 3D space. The axes follow a strict SketchUp orientation natively: `Z` (Blue) points straight UP representing elevation, `X` (Red) spans Right, and `Y` (Green) spans Forward.
 - **O**: **Smoothly reset the 3D camera to the isometric home view.** The camera glides to position `(10, 10, 10)` while the orbit pivot glides to world origin `(0, 0, 0)` via exponential-decay animation (~30 frames). `camera.up` is restored to `(0, 0, 1)` immediately so the X/Y/Z axes read correctly during and after the transition. The home position shows all three axes at equal proportion — no axis is foreshortened.
 
