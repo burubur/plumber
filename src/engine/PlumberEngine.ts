@@ -18,6 +18,55 @@ export class PlumberEngine {
     public gridVerticalXZ!: THREE.GridHelper;
     public gridVerticalYZ!: THREE.GridHelper;
 
+    // Default grid colors — must match initHelper constants
+    private static readonly GRID_COLOR_COARSE = 0x6b8fa8;
+    private static readonly GRID_COLOR_FINE = 0x94afc7;
+    private static readonly GRID_COLOR_ACTIVE_COARSE = 0xcc2200; // red accent lines
+    private static readonly GRID_COLOR_ACTIVE_FINE = 0xff6644; // red fine lines
+
+    /**
+     * Recolor grids to give a clear visual cue about the active draw plane.
+     *
+     * axis mapping:
+     *   'x' | 'y' → floor / XY plane (gridHorizontal) turns red
+     *   'z'       → whichever vertical grid is currently visible turns red
+     *   null | 'f'→ restore all grids to default colors
+     */
+    public highlightActiveGrid(axis: 'x' | 'y' | 'z' | 'f' | null): void {
+        const resetGrid = (grid: THREE.GridHelper) => {
+            if (!grid) return;
+            const mat = grid.material as THREE.LineBasicMaterial | THREE.LineBasicMaterial[];
+            const mats = Array.isArray(mat) ? mat : [mat];
+            // GridHelper uses two materials: [0] = center line, [1] = grid lines
+            // setColors re-applies the two-color setup cleanly
+            if (mats[0]) mats[0].color.setHex(PlumberEngine.GRID_COLOR_COARSE);
+            if (mats[1]) mats[1].color.setHex(PlumberEngine.GRID_COLOR_FINE);
+        };
+
+        const activateGrid = (grid: THREE.GridHelper) => {
+            if (!grid) return;
+            const mat = grid.material as THREE.LineBasicMaterial | THREE.LineBasicMaterial[];
+            const mats = Array.isArray(mat) ? mat : [mat];
+            if (mats[0]) mats[0].color.setHex(PlumberEngine.GRID_COLOR_ACTIVE_COARSE);
+            if (mats[1]) mats[1].color.setHex(PlumberEngine.GRID_COLOR_ACTIVE_FINE);
+        };
+
+        // Always start by resetting all three
+        resetGrid(this.gridHorizontal);
+        resetGrid(this.gridVerticalXZ);
+        resetGrid(this.gridVerticalYZ);
+
+        if (axis === 'x' || axis === 'y') {
+            // X and Y axes draw on the floor (XY / horizontal) plane
+            activateGrid(this.gridHorizontal);
+        } else if (axis === 'z') {
+            // Z axis draws vertically — highlight whichever vertical grid is visible
+            if (this.gridVerticalXZ?.visible) activateGrid(this.gridVerticalXZ);
+            if (this.gridVerticalYZ?.visible) activateGrid(this.gridVerticalYZ);
+        }
+        // null / 'f' → all grids remain default (already reset above)
+    }
+
     public axesReferenceGroup!: THREE.Group;
 
     // ── Smooth pivot animation ───────────────────────────────────────────────────
@@ -197,36 +246,52 @@ export class PlumberEngine {
                 return;
             }
 
-            // ── Two-finger swipe (no modifier) → Orbit around scene center ──
-            // The pivot is always the world origin (0,0,0) so the scene feels like
-            // it is sitting on a lazy-susan that the user spins. The camera distance
-            // from the center is preserved so there is no positional jump.
+            // ── Scroll / two-finger swipe (no modifier) → Blender-style zoom + orbit ──
+            // Blender rule: vertical scroll = zoom in/out toward cursor.
+            //               horizontal-dominant swipe = orbit (turntable).
+            //
+            // We distinguish by comparing |deltaY| vs |deltaX|:
+            //   • |deltaY| > |deltaX|  → zoom (dominant vertical motion)
+            //   • |deltaX| > |deltaY|  → orbit horizontally
+            //   • mixed (diagonal)     → zoom wins (matches Blender feel)
+            //
+            // Physical mouse wheel always has deltaX ≈ 0, so it always zooms.
+            // Trackpad two-finger up/down → zooms; left/right → orbits.
+
+            const absX = Math.abs(event.deltaX);
+            const absY = Math.abs(event.deltaY);
+
+            if (absY >= absX) {
+                // ── Vertical scroll → Zoom toward cursor (like Blender scroll wheel) ──
+                // Scale factor: larger steps for mouse wheel (big delta), smaller for trackpad.
+                const pixelScale = event.deltaMode >= 1 ? 120 : 1; // normalise LINE/PAGE to px
+                const normDelta = event.deltaY * pixelScale;
+                // Map pixel delta to a smooth zoom factor.
+                // ~3 px per step on trackpad → factor ≈ 1.009 per px → comfortable glide.
+                // ~120 px per click on mouse → factor ≈ 1.09 per click.
+                const zoomFactor = Math.exp(normDelta * 0.003);
+                zoomToward(event.clientX, event.clientY, Math.max(0.5, Math.min(2.0, zoomFactor)));
+                return;
+            }
+
+            // ── Horizontal-dominant swipe → Orbit around selection / scene ──
+            // The pivot is controls.target, which is:
+            //   • The selected object's bounding-box centre (set by pivotTo()),
+            //   • World origin (0,0,0) when nothing is selected.
             const orbitSpeed = 0.005;
 
-            // Always orbit around origin, not the drifted controls.target
-            const pivot = new THREE.Vector3(0, 0, 0);
+            const pivot = this.controls.target.clone();
             const offset = this.camera.position.clone().sub(pivot);
 
-            // Camera's own right and up axes in world space
-            const camRight = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).normalize();
             const camUp = this.camera.up.clone().normalize();
 
-            // Horizontal swipe → rotate around camera's current up axis
             const quatH = new THREE.Quaternion().setFromAxisAngle(camUp, -event.deltaX * orbitSpeed);
-            // Vertical swipe → rotate around camera's current right axis
-            const quatV = new THREE.Quaternion().setFromAxisAngle(camRight, -event.deltaY * orbitSpeed);
+            const quat = quatH; // vertical component is negligible in this branch
 
-            // Combine: apply horizontal first, then vertical
-            const quat = quatH.multiply(quatV);
-
-            // Rotate the offset (camera position relative to pivot)
             offset.applyQuaternion(quat);
-            // Rotate camera.up so the horizon stays intact as camera rolls
             this.camera.up.applyQuaternion(quat);
 
-            // Reposition camera and pin target to origin so OrbitControls stays in sync
             this.camera.position.copy(pivot).add(offset);
-            this.controls.target.copy(pivot);
             this.camera.lookAt(this.controls.target);
             this.controls.update();
 
@@ -334,51 +399,83 @@ export class PlumberEngine {
 
     private initHelper() {
         // ─── GridHelper-based grids ─────────────────────────────────────────────────
-        // Using standard THREE.GridHelper for reliability — always visible regardless
-        // of WebGL alpha compositing behaviour. Colors match the CSS background grid.
+        // Two-layer grid: fine (1-unit cells) + coarse (10-unit cells) overlaid,
+        // spanning a large area so the space feels open and infinite.
 
-        const GRID_SIZE = 100;       // total extent in world units
-        const GRID_DIVS = 100;       // number of cells = 1 unit each
-        // Stronger contrast against the pale #f1f5f9 CSS background
-        const COLOR_COARSE = 0x6b8fa8; // bold accent lines every 10 units
-        const COLOR_FINE = 0x94afc7; // visible subdivision lines
+        const FINE_SIZE = 500;   // world-unit extent
+        const FINE_DIVS = 500;   // 1 unit per cell
+        const COARSE_SIZE = 500;
+        const COARSE_DIVS = 50;   // 10 units per cell
 
-        // Helper: apply opacity to a GridHelper's LineSegments material
+        // Fine grid colours  (subtle, background reference)
+        const COLOR_FINE_MAIN = 0xb8ccdc;
+        const COLOR_FINE_LINE = 0xd0dfec;
+
+        // Coarse grid colours (stronger, readable from distance)
+        const COLOR_COARSE_MAIN = 0x7aa5c0;
+        const COLOR_COARSE_LINE = 0x92bad4;
+
         const applyGridOpacity = (grid: THREE.GridHelper, opacity: number) => {
             const mat = grid.material as THREE.LineBasicMaterial | THREE.LineBasicMaterial[];
             const mats = Array.isArray(mat) ? mat : [mat];
             mats.forEach(m => { m.transparent = true; m.opacity = opacity; });
         };
 
-        // ── Horizontal ground grid: XY plane (Z-up) ──────────────────────────────
-        // THREE.GridHelper is in the XZ plane by default; rotate to XY (Z-up)
-        // Starts VISIBLE — always shown as the primary spatial reference.
-        // Toggle with: Z key.
-        const hGeo = new THREE.GridHelper(GRID_SIZE, GRID_DIVS, COLOR_COARSE, COLOR_FINE);
-        hGeo.rotation.x = Math.PI / 2; // tilt to XY plane (Z-up world)
-        hGeo.position.z = 0;
-        applyGridOpacity(hGeo, 0.85);
-        this.scene.add(hGeo);
-        this.gridHorizontal = hGeo as any;
+        // ── Horizontal ground grid: XY plane (Z-up) ────────────────────────────────
+        // Fine layer
+        const hFine = new THREE.GridHelper(FINE_SIZE, FINE_DIVS, COLOR_FINE_MAIN, COLOR_FINE_LINE);
+        hFine.rotation.x = Math.PI / 2;
+        hFine.position.z = 0;
+        applyGridOpacity(hFine, 0.55);
+        this.scene.add(hFine);
 
-        // ── Vertical grid: XZ plane (Y = 0, the back wall) ──────────────────────
-        // Starts HIDDEN — revealed on demand by pressing Y.
-        const vXZGeo = new THREE.GridHelper(GRID_SIZE, GRID_DIVS, COLOR_COARSE, COLOR_FINE);
-        vXZGeo.position.y = 0;
-        applyGridOpacity(vXZGeo, 0.45);
-        vXZGeo.visible = false;
-        this.scene.add(vXZGeo);
-        this.gridVerticalXZ = vXZGeo as any;
+        // Coarse layer (rendered on top, slightly higher z-offset to avoid z-fighting)
+        const hCoarse = new THREE.GridHelper(COARSE_SIZE, COARSE_DIVS, COLOR_COARSE_MAIN, COLOR_COARSE_LINE);
+        hCoarse.rotation.x = Math.PI / 2;
+        hCoarse.position.z = 0.001; // tiny offset avoids z-fighting with fine grid
+        applyGridOpacity(hCoarse, 0.85);
+        this.scene.add(hCoarse);
 
-        // ── Vertical grid: YZ plane (X = 0) ──────────────────────────────────────
-        // Starts HIDDEN — revealed on demand by pressing X.
-        const vYZGeo = new THREE.GridHelper(GRID_SIZE, GRID_DIVS, COLOR_COARSE, COLOR_FINE);
-        vYZGeo.rotation.z = Math.PI / 2; // rotate the XZ grid to become YZ
-        vYZGeo.position.x = 0;
-        applyGridOpacity(vYZGeo, 0.45);
-        vYZGeo.visible = false;
-        this.scene.add(vYZGeo);
-        this.gridVerticalYZ = vYZGeo as any;
+        // Expose as the "active" horizontal grid (used by highlightActiveGrid)
+        this.gridHorizontal = hCoarse as any;
+
+        // ── Vertical grid: XZ plane (back wall, Y = 0) ────────────────────────────
+        const vXZFine = new THREE.GridHelper(FINE_SIZE, FINE_DIVS, COLOR_FINE_MAIN, COLOR_FINE_LINE);
+        vXZFine.position.y = 0;
+        applyGridOpacity(vXZFine, 0.3);
+        vXZFine.visible = false;
+        this.scene.add(vXZFine);
+
+        const vXZCoarse = new THREE.GridHelper(COARSE_SIZE, COARSE_DIVS, COLOR_COARSE_MAIN, COLOR_COARSE_LINE);
+        vXZCoarse.position.y = -0.001;
+        applyGridOpacity(vXZCoarse, 0.55);
+        vXZCoarse.visible = false;
+        this.scene.add(vXZCoarse);
+
+        this.gridVerticalXZ = vXZCoarse as any;
+
+        // ── Vertical grid: YZ plane (side wall, X = 0) ────────────────────────────
+        const vYZFine = new THREE.GridHelper(FINE_SIZE, FINE_DIVS, COLOR_FINE_MAIN, COLOR_FINE_LINE);
+        vYZFine.rotation.z = Math.PI / 2;
+        vYZFine.position.x = 0;
+        applyGridOpacity(vYZFine, 0.3);
+        vYZFine.visible = false;
+        this.scene.add(vYZFine);
+
+        const vYZCoarse = new THREE.GridHelper(COARSE_SIZE, COARSE_DIVS, COLOR_COARSE_MAIN, COLOR_COARSE_LINE);
+        vYZCoarse.rotation.z = Math.PI / 2;
+        vYZCoarse.position.x = -0.001;
+        applyGridOpacity(vYZCoarse, 0.55);
+        vYZCoarse.visible = false;
+        this.scene.add(vYZCoarse);
+
+        this.gridVerticalYZ = vYZCoarse as any;
+
+        // Also toggle the fine layers together with the coarse when keys are pressed.
+        // We store them on userData so InteractionManager can reach them if needed.
+        (this.gridVerticalXZ as any).userData.fineLayer = vXZFine;
+        (this.gridVerticalYZ as any).userData.fineLayer = vYZFine;
+        (this.gridHorizontal as any).userData.fineLayer = hFine;
 
 
         // Core axes reference indicators logic

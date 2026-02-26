@@ -197,6 +197,25 @@ export class InteractionManager {
     private updateSelectionState() {
         this.store.hasVertexSelected = this.selectedElements.some(el => el.type === 'vertex');
 
+        // ── Drive orbit pivot from selection ─────────────────────────────────────
+        // Keeps the camera's orbit center aligned with whatever is selected so
+        // two-finger swipe always revolves around the selected object(s).
+        // On empty selection the pivot smoothly returns to world origin.
+        if (this.selectedElements.length === 0) {
+            this.engine.pivotTo(new THREE.Vector3(0, 0, 0));
+        } else {
+            const box = new THREE.Box3();
+            this.selectedElements.forEach(s => {
+                const obj = s.object ?? s.pipeGroup;
+                if (obj) box.expandByObject(obj);
+            });
+            if (!box.isEmpty()) {
+                const centre = new THREE.Vector3();
+                box.getCenter(centre);
+                this.engine.pivotTo(centre);
+            }
+        }
+
         // Reset previously blinking meshes back to full opacity
         this.activeBlinkingMeshes.forEach(mesh => {
             const materials = Array.isArray((mesh as any).material) ? (mesh as any).material : [(mesh as any).material];
@@ -337,9 +356,9 @@ export class InteractionManager {
                 camDir.normalize();
 
                 const vertPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, lastPt);
-                this.raycaster.ray.intersectPlane(vertPlane, intersectPoint);
+                const hitV = this.raycaster.ray.intersectPlane(vertPlane, intersectPoint);
 
-                if (intersectPoint) {
+                if (hitV) {
                     intersectPoint.x = lastPt.x; // Lock X
                     intersectPoint.y = lastPt.y; // Lock Y
                     intersectPoint.z = Math.round(intersectPoint.z); // Snap Z
@@ -350,8 +369,8 @@ export class InteractionManager {
                 const planYZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
                     new THREE.Vector3(1, 0, 0), lastPt
                 );
-                this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
-                if (intersectPoint) {
+                const hitYZ = this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
+                if (hitYZ) {
                     intersectPoint.x = lastPt.x; // Lock X (pinned to YZ wall)
                     if (this.drawConstraint === 'yz-y') {
                         intersectPoint.z = lastPt.z;              // Lock Z → only Y moves
@@ -367,8 +386,8 @@ export class InteractionManager {
                 const planXZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
                     new THREE.Vector3(0, 1, 0), lastPt
                 );
-                this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
-                if (intersectPoint) {
+                const hitXZ = this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
+                if (hitXZ) {
                     intersectPoint.y = lastPt.y; // Lock Y (pinned to XZ wall)
                     if (this.drawConstraint === 'xz-x') {
                         intersectPoint.z = lastPt.z;              // Lock Z → only X moves
@@ -425,8 +444,8 @@ export class InteractionManager {
                 const planYZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
                     new THREE.Vector3(1, 0, 0), lastPt
                 );
-                this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
-                if (intersectPoint) {
+                const hitYZ2 = this.raycaster.ray.intersectPlane(planYZ, intersectPoint);
+                if (hitYZ2) {
                     intersectPoint.x = lastPt.x; // Lock X (on the YZ wall)
                     if (this.drawConstraint === 'yz-y') {
                         intersectPoint.z = lastPt.z;             // Lock Z
@@ -444,8 +463,8 @@ export class InteractionManager {
                 const planXZ = new THREE.Plane().setFromNormalAndCoplanarPoint(
                     new THREE.Vector3(0, 1, 0), lastPt
                 );
-                this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
-                if (intersectPoint) {
+                const hitXZ2 = this.raycaster.ray.intersectPlane(planXZ, intersectPoint);
+                if (hitXZ2) {
                     intersectPoint.y = lastPt.y; // Lock Y (on the XZ wall)
                     if (this.drawConstraint === 'xz-x') {
                         intersectPoint.z = lastPt.z;             // Lock Z
@@ -462,12 +481,20 @@ export class InteractionManager {
     }
 
     /**
-     * World-space snap: if `pt` is within SNAP_WORLD_DIST of any existing joint,
-     * returns the joint's exact world position so the new pipe endpoint shares the
-     * same coordinate (and therefore auto-connects in autoConnectPipes).
-     * Returns the original point unchanged when no joint is close enough.
+     * CONNECT_SNAP_DIST: the radius within which a deliberate click snaps to an
+     * existing joint. Only used when placing the FIRST or LAST point of a segment.
+     * Value: 0.5 inch — large enough to be comfortable, tight enough that two
+     * parallel pipes 0.6" apart will NOT accidentally merge.
      */
-    private static readonly SNAP_WORLD_DIST = 1.0; // 1 world unit = 1 inch
+    private static readonly CONNECT_SNAP_DIST = 0.5;
+
+    /**
+     * MERGE_DIST: used in autoConnectPipes to collapse floating-point drift only.
+     * Kept very tight (0.05 inch) so intentional proximity never triggers a merge.
+     * Intentional connections are guaranteed exact because snapToNearbyJoint already
+     * placed the endpoint at the joint's precise world position.
+     */
+    private static readonly MERGE_DIST = 0.05;
 
     /**
      * Toggle the vertical grid that is most perpendicular to the camera's
@@ -480,18 +507,42 @@ export class InteractionManager {
         // Project to XY and compare magnitudes
         if (Math.abs(camDir.x) >= Math.abs(camDir.y)) {
             // Camera mostly faces along X → relevant vertical grid is YZ
-            if (this.engine.gridVerticalYZ) this.engine.gridVerticalYZ.visible = !this.engine.gridVerticalYZ.visible;
+            if (this.engine.gridVerticalYZ) {
+                const newVis = !this.engine.gridVerticalYZ.visible;
+                this.engine.gridVerticalYZ.visible = newVis;
+                const fine = (this.engine.gridVerticalYZ as any).userData?.fineLayer;
+                if (fine) fine.visible = newVis;
+            }
         } else {
             // Camera mostly faces along Y → relevant vertical grid is XZ
-            if (this.engine.gridVerticalXZ) this.engine.gridVerticalXZ.visible = !this.engine.gridVerticalXZ.visible;
+            if (this.engine.gridVerticalXZ) {
+                const newVis = !this.engine.gridVerticalXZ.visible;
+                this.engine.gridVerticalXZ.visible = newVis;
+                const fine = (this.engine.gridVerticalXZ as any).userData?.fineLayer;
+                if (fine) fine.visible = newVis;
+            }
         }
     }
 
+    /**
+     * Snap `pt` to the nearest existing joint of ANY pipe that is not the one
+     * currently being drawn (so mid-segment clicks never accidentally merge into
+     * a nearby pipe).
+     *
+     * MUST only be called for the FIRST click (start point) and for the LAST click
+     * (when the user finalises the segment). Intermediate clicks must NOT snap.
+     */
     private snapToNearbyJoint(pt: THREE.Vector3): { snapped: THREE.Vector3; wasSnapped: boolean } {
         let closest: THREE.Vector3 | null = null;
-        let closestDist = InteractionManager.SNAP_WORLD_DIST;
+        let closestDist = InteractionManager.CONNECT_SNAP_DIST;
+
+        // The pipe currently being drawn (if any) — exclude its own joints
+        const currentPipe = this.drawState.activePipe;
 
         this.drawState.allPipes.forEach(group => {
+            // Skip the active (in-progress) pipe to avoid self-snap
+            if (group === currentPipe) return;
+
             group.children.forEach(child => {
                 if (child.userData?.type !== 'vertex' || child instanceof THREE.Points) return;
                 const worldPos = new THREE.Vector3();
@@ -530,17 +581,21 @@ export class InteractionManager {
 
         this.autoConnectPipes(); // Automatically construct duct joints based on intersecting routes
 
+        // Restore grid colors now that the segment is committed
+        this.engine.highlightActiveGrid(null);
+
         this.store.statusText = 'Status: Pipe network placed. Draw a new segment.';
         if (this.stateManager) this.stateManager.saveState();
     }
 
     private autoConnectPipes() {
-        // ── Proximity merge ────────────────────────────────────────────────────────
-        // Before building the node map, snap any sourcePoints that are within
-        // SNAP_WORLD_DIST (1 inch) of each other to the same coordinate.
-        // This ensures pipes drawn close but not pixel-perfectly aligned still
-        // share a node and get the correct fitting (Tee, Cross, Elbow, etc.).
-        const MERGE_DIST = InteractionManager.SNAP_WORLD_DIST;
+        // ── Proximity merge (drift correction only) ─────────────────────────────
+        // Only collapse vertices that are within MERGE_DIST of each other.
+        // MERGE_DIST is intentionally tiny (0.05 inch) — it only cleans up
+        // floating-point drift between points that were already snapped to the
+        // same joint via snapToNearbyJoint. It is NOT a "close enough" heuristic.
+        // Two parallel pipes 0.6" apart will therefore never merge here.
+        const MERGE_DIST = InteractionManager.MERGE_DIST;
         const allVertices: { group: THREE.Group; index: number; pos: THREE.Vector3 }[] = [];
         this.drawState.allPipes.forEach(group => {
             const pts = (group as any).sourcePoints as THREE.Vector3[];
@@ -554,7 +609,7 @@ export class InteractionManager {
             for (let j = i + 1; j < allVertices.length; j++) {
                 if (canon.has(j)) continue;
                 if (allVertices[i]!.pos.distanceTo(allVertices[j]!.pos) <= MERGE_DIST) {
-                    // Snap j to i's canonical position and write it back
+                    // Snap j to i’s canonical position and write it back
                     const canonPos = canon.get(i)!;
                     allVertices[j]!.pos.copy(canonPos);
                     const pts = (allVertices[j]!.group as any).sourcePoints as THREE.Vector3[];
@@ -663,6 +718,12 @@ export class InteractionManager {
                     metaMap.vertex[occ.index].elbowGap = true;
                 }
 
+                // Store all arm directions for tee/cross so PipeGenerator can orient the
+                // fitting and auto-detect T-duct (two collinear arms) vs Y-duct (wye).
+                if ((autoFitting === 'tee' || autoFitting === 'cross') && i === 0) {
+                    metaMap.vertex[occ.index].teeDirs = occupants.map(o => awayDir(o));
+                }
+
                 if (!isManualOverride && currentFitting !== assignedFitting) {
                     metaMap.vertex[occ.index].fitting = assignedFitting;
                     groupsToRebuild.add(occ.group);
@@ -671,6 +732,9 @@ export class InteractionManager {
                     groupsToRebuild.add(occ.group);
                 } else if (!isManualOverride && autoFitting === 'elbow' && i > 0) {
                     // Always rebuild the second occupant when elbowGap was just set
+                    groupsToRebuild.add(occ.group);
+                } else if (!isManualOverride && (autoFitting === 'tee' || autoFitting === 'cross') && i === 0) {
+                    // Always rebuild tee/cross owner so arm directions stay current
                     groupsToRebuild.add(occ.group);
                 }
             });
@@ -762,7 +826,10 @@ export class InteractionManager {
             if (!pt) return;
 
             if (this.drawState.points.length === 0) {
-                // Snap the start point to a nearby joint if within 1 inch
+                // ── FIRST click: snap start point to a nearby joint ─────────────────
+                // This is the only moment an intermediate-less segment start should
+                // connect to an existing pipe. snapToNearbyJoint is SAFE here because
+                // there is no active pipe being drawn yet.
                 const { snapped, wasSnapped } = this.snapToNearbyJoint(pt);
                 const startPt = wasSnapped ? snapped : pt;
                 this.drawState.tempMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
@@ -775,7 +842,10 @@ export class InteractionManager {
                     : `Status: Point set. Dragging. Right-Click to finish.`;
             } else {
                 const lastPt = this.drawState.points[this.drawState.points.length - 1];
-                // Apply world-space snap before accepting the click position
+                // ── Intermediate clicks: snap to nearby joints so the user can land
+                // on an existing junction intentionally, but NOT to mid-segment points.
+                // snapToNearbyJoint excludes the active pipe so a parallel pipe drawn
+                // 0.4" away will NOT be merged — only an exact joint within 0.5" snaps.
                 const { snapped: snapPt, wasSnapped } = this.snapToNearbyJoint(pt);
                 const finalPt = wasSnapped ? snapPt : pt;
                 if (lastPt!.distanceTo(finalPt) < 0.1) return;
@@ -1782,11 +1852,13 @@ export class InteractionManager {
                         // Z→X: XY floor + X direction (same effect as plain X)
                         this.drawConstraint = 'xy-x';
                         this.store.setActiveAxis('x');
+                        this.engine.highlightActiveGrid('x');
                         this.store.statusText = 'Status: [Z-plane · X rail] — drawing on floor (XY) along X.';
                     } else if (first === 'y') {
                         // Y→X: XZ back-wall + X direction
                         this.drawConstraint = 'xz-x';
                         this.store.setActiveAxis('f'); // disable single-axis locks
+                        this.engine.highlightActiveGrid('f');
                         this.store.statusText = 'Status: [Y-plane · X rail] — drawing on back wall (XZ) along X.';
                     }
                 } else {
@@ -1799,10 +1871,16 @@ export class InteractionManager {
                         this.chordTimer = null;
                         this.drawConstraint = null;
                         this.store.setActiveAxis('x');
+                        this.engine.highlightActiveGrid('x');
                         if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [X-Axis] lock.';
                     }, this.CHORD_MS);
                     // X draws on the floor (XY plane) → show the horizontal grid
-                    if (this.engine.gridHorizontal) this.engine.gridHorizontal.visible = !this.engine.gridHorizontal.visible;
+                    if (this.engine.gridHorizontal) {
+                        const newVis = !this.engine.gridHorizontal.visible;
+                        this.engine.gridHorizontal.visible = newVis;
+                        const fine = (this.engine.gridHorizontal as any).userData?.fineLayer;
+                        if (fine) fine.visible = newVis;
+                    }
                 }
 
             } else if (e.key === 'y' || e.key === 'Y') {
@@ -1818,11 +1896,13 @@ export class InteractionManager {
                         // Z→Y: XY floor + Y direction (same effect as plain Y)
                         this.drawConstraint = 'xy-y';
                         this.store.setActiveAxis('y');
+                        this.engine.highlightActiveGrid('y');
                         this.store.statusText = 'Status: [Z-plane · Y rail] — drawing on floor (XY) along Y.';
                     } else if (first === 'x') {
                         // X→Y: YZ side-wall + Y direction
                         this.drawConstraint = 'yz-y';
                         this.store.setActiveAxis('f');
+                        this.engine.highlightActiveGrid('f');
                         this.store.statusText = 'Status: [X-plane · Y rail] — drawing on side wall (YZ) along Y.';
                     }
                 } else {
@@ -1833,10 +1913,16 @@ export class InteractionManager {
                         this.chordTimer = null;
                         this.drawConstraint = null;
                         this.store.setActiveAxis('y');
+                        this.engine.highlightActiveGrid('y');
                         if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [Y-Axis / Depth] lock.';
                     }, this.CHORD_MS);
                     // Y draws on the floor (XY plane) → show the horizontal grid
-                    if (this.engine.gridHorizontal) this.engine.gridHorizontal.visible = !this.engine.gridHorizontal.visible;
+                    if (this.engine.gridHorizontal) {
+                        const newVis = !this.engine.gridHorizontal.visible;
+                        this.engine.gridHorizontal.visible = newVis;
+                        const fine = (this.engine.gridHorizontal as any).userData?.fineLayer;
+                        if (fine) fine.visible = newVis;
+                    }
                 }
 
             } else if (e.key === 'z' || e.key === 'Z') {
@@ -1852,11 +1938,13 @@ export class InteractionManager {
                         // X→Z: YZ side-wall + Z direction
                         this.drawConstraint = 'yz-z';
                         this.store.setActiveAxis('f');
+                        this.engine.highlightActiveGrid('f');
                         this.store.statusText = 'Status: [X-plane · Z rail] — drawing on side wall (YZ) along Z.';
                     } else if (first === 'y') {
                         // Y→Z: XZ back-wall + Z direction
                         this.drawConstraint = 'xz-z';
                         this.store.setActiveAxis('f');
+                        this.engine.highlightActiveGrid('f');
                         this.store.statusText = 'Status: [Y-plane · Z rail] — drawing on back wall (XZ) along Z.';
                     }
                 } else {
@@ -1867,14 +1955,19 @@ export class InteractionManager {
                         this.chordTimer = null;
                         this.drawConstraint = null;
                         this.store.setActiveAxis('z');
+                        this.engine.highlightActiveGrid('z');
                         if (this.store.appMode === 'draw') this.store.statusText = 'Status: Switched to [Z-Axis / Vertical] lock.';
                     }, this.CHORD_MS);
                     // Z draws vertically → show the wall grid the camera faces
                     this.toggleVerticalGridByCameraAngle();
+                    // Pre-highlight: we don't know which wall yet, but highlightActiveGrid('z')
+                    // will pick whichever vertical grid is now visible after the toggle
+                    this.engine.highlightActiveGrid('z');
                 }
 
             } else if (e.key === 'f' || e.key === 'F') {
                 this.store.setActiveAxis('f');
+                this.engine.highlightActiveGrid(null); // clear any axis highlight
                 if (this.store.appMode === 'draw') this.store.statusText = `Status: Switched to [Free / Diagonal] lock.`;
             } else if (e.key === 'p' || e.key === 'P') {
                 this.store.setAppMode('draw');

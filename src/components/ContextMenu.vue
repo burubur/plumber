@@ -3,13 +3,34 @@ import { usePlumberStore } from '../store/plumberStore';
 
 const store = usePlumberStore();
 
+// Google Material Design 400–600 tones — bright, vivid, and distinct
 const colors = [
-    { value: '#94a3b8', label: 'Vent / Waste (Gray)' },
-    { value: '#ef4444', label: 'Hot Water (Red)' },
-    { value: '#3b82f6', label: 'Cold Water (Blue)' },
-    { value: '#a855f7', label: 'Reclaimed (Purple)' },
-    { value: '#f59e0b', label: 'Gas (Yellow)' },
+    // ── Plumbing system colors ────────────────────────────────────
+    { value: '#ef5350', label: 'Hot Water',       group: 'Systems' },  // Red 400
+    { value: '#42A5F5', label: 'Cold Water',      group: 'Systems' },  // Blue 400
+    { value: '#AB47BC', label: 'Reclaimed',       group: 'Systems' },  // Purple 400
+    { value: '#FFCA28', label: 'Gas',             group: 'Systems' },  // Amber 400
+    { value: '#78909C', label: 'Vent / Waste',    group: 'Systems' },  // Blue-Grey 400
+
+    // ── Google Material palette (extra colors) ────────────────────
+    { value: '#26A69A', label: 'Teal',            group: 'Google' },   // Teal 400
+    { value: '#66BB6A', label: 'Green',           group: 'Google' },   // Green 400
+    { value: '#D4E157', label: 'Lime',            group: 'Google' },   // Lime 400
+    { value: '#FF7043', label: 'Deep Orange',     group: 'Google' },   // Deep Orange 400
+    { value: '#EC407A', label: 'Pink',            group: 'Google' },   // Pink 400
+    { value: '#7E57C2', label: 'Deep Purple',     group: 'Google' },   // Deep Purple 400
+    { value: '#29B6F6', label: 'Light Blue',      group: 'Google' },   // Light Blue 400
+    { value: '#26C6DA', label: 'Cyan',            group: 'Google' },   // Cyan 400
+    { value: '#FFA726', label: 'Orange',          group: 'Google' },   // Orange 400
+    { value: '#8D6E63', label: 'Brown',           group: 'Google' },   // Brown 400
+    { value: '#BDBDBD', label: 'Light Grey',      group: 'Google' },   // Grey 400
 ];
+
+// Unique group order for rendering section dividers
+const colorGroups = [...new Set(colors.map(c => c.group))];
+function colorsInGroup(group: string) {
+    return colors.filter(c => c.group === group);
+}
 
 const sizes = [
     { value: 0.125, label: '1/4 inch' },
@@ -46,11 +67,22 @@ function selectSize(size: number) {
       <div class="menu-item has-submenu">
           Color <span style="float:right; margin-left: 10px;">▸</span>
           <div class="submenu-container" id="submenu-color">
-              <div v-for="color in colors" :key="color.value" 
-                   class="color-menu-item" 
-                   @click.stop="selectColor(color.value)">
-                  {{ color.label }}
-              </div>
+              <template v-for="(group, gi) in colorGroups" :key="group">
+                  <!-- Group divider line (skip first group) -->
+                  <div v-if="gi > 0" class="color-group-divider"></div>
+                  <!-- Group label -->
+                  <div class="color-group-label">{{ group }}</div>
+                  <!-- Color items in this group -->
+                  <div
+                    v-for="color in colorsInGroup(group)"
+                    :key="color.value"
+                    class="color-menu-item"
+                    @click.stop="selectColor(color.value)"
+                  >
+                    <span class="color-swatch" :style="{ background: color.value }"></span>
+                    {{ color.label }}
+                  </div>
+              </template>
           </div>
       </div>
       
@@ -72,10 +104,11 @@ function selectSize(size: number) {
     position: absolute;
     background: white;
     border: 1px solid #cbd5e1;
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 4px;
-    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    box-shadow: 0 8px 24px -4px rgb(0 0 0 / 0.15), 0 0 0 1px rgb(0 0 0 / 0.05);
     z-index: 50;
+    min-width: 130px;
 }
 
 .menu-item,
@@ -83,9 +116,9 @@ function selectSize(size: number) {
 .color-menu-item {
     padding: 6px 12px;
     cursor: pointer;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     color: #475569;
-    border-radius: 4px;
+    border-radius: 5px;
 }
 
 .menu-item:hover,
@@ -93,6 +126,40 @@ function selectSize(size: number) {
 .color-menu-item:hover {
     background: #f1f5f9;
     color: #0f172a;
+}
+
+/* ── Color swatch dot ──────────────────────────────────── */
+.color-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.color-swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 0, 0, 0.15);
+    flex-shrink: 0;
+}
+
+/* ── Group label & divider ─────────────────────────────── */
+.color-group-label {
+    padding: 4px 12px 2px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    cursor: default;
+    user-select: none;
+}
+
+.color-group-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 4px 8px;
 }
 
 .has-submenu {
@@ -106,11 +173,17 @@ function selectSize(size: number) {
     display: none;
     background: white;
     border: 1px solid #cbd5e1;
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 4px;
     width: max-content;
-    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    min-width: 160px;
+    box-shadow: 0 8px 24px -4px rgb(0 0 0 / 0.15), 0 0 0 1px rgb(0 0 0 / 0.05);
     z-index: 60;
+}
+
+#submenu-color {
+    max-height: 280px;
+    overflow-y: auto;
 }
 
 #submenu-size {

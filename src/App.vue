@@ -23,11 +23,19 @@ body, html {
   padding: 0;
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: #f1f5f9;
+  background-color: #eef2f7;
   background-image:
-      linear-gradient(#c8d5e4 1px, transparent 1px),
-      linear-gradient(90deg, #c8d5e4 1px, transparent 1px);
-  background-size: 20px 20px;
+      /* Fine subgrid — 20 px cells */
+      linear-gradient(rgba(180, 200, 220, 0.45) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180, 200, 220, 0.45) 1px, transparent 1px),
+      /* Major grid — 100 px cells (every 5th minor line) */
+      linear-gradient(rgba(140, 170, 200, 0.75) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(140, 170, 200, 0.75) 1px, transparent 1px);
+  background-size:
+      20px 20px,
+      20px 20px,
+      100px 100px,
+      100px 100px;
   color: #0f172a;
 }
 * {
