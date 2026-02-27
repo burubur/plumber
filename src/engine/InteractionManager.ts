@@ -3,6 +3,7 @@ import { PlumberEngine } from './PlumberEngine';
 import { usePlumberStore } from '../store/plumberStore';
 import { createStraightPipeMesh, disposePipeMesh } from './PipeGenerator';
 import { StateManager } from './StateManager';
+import { resolveTopology } from './TopologySolver';
 
 export class InteractionManager {
     private engine: PlumberEngine;
@@ -84,6 +85,7 @@ export class InteractionManager {
         this.onKeyDown = this.onKeyDown.bind(this);
         this.handlePipePropertiesUpdate = this.handlePipePropertiesUpdate.bind(this);
         this.handleAddStructure = this.handleAddStructure.bind(this);
+        this.handleToggleXRay = this.handleToggleXRay.bind(this);
         this.performUndo = this.performUndo.bind(this);
         this.performRedo = this.performRedo.bind(this);
         this.onContextMenu = this.onContextMenu.bind(this);
@@ -96,6 +98,7 @@ export class InteractionManager {
         this.engine.renderer.domElement.addEventListener("contextmenu", this.onContextMenu);
         window.addEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
         window.addEventListener('add-structure', this.handleAddStructure as EventListener);
+        window.addEventListener('toggle-xray', this.handleToggleXRay as EventListener);
         window.addEventListener('plumber-undo', this.performUndo);
         window.addEventListener('plumber-redo', this.performRedo);
         window.addEventListener('plumber-center-view', this.centerView);
@@ -134,6 +137,35 @@ export class InteractionManager {
         this.buildStructures.push(mesh);
         this.store.statusText = `Status: Added ${type}. Switch to Select mode to Edit/Delete.`;
         if (this.stateManager) this.stateManager.saveState();
+    }
+
+    private handleToggleXRay() {
+        let anyChanged = false;
+        this.engine.scene.traverse((child) => {
+            if (child instanceof THREE.Mesh && child.userData && child.userData.isStructure) {
+                if (child.material) {
+                    const materials = Array.isArray(child.material) ? child.material : [child.material];
+                    materials.forEach(mat => {
+                        if (mat.transparent !== undefined) {
+                            mat.transparent = true;
+                            // Toggle between 0.8 and 0.3
+                            mat.opacity = mat.opacity < 0.5 ? 0.8 : 0.3;
+                            if (mat.opacity === 0.3) {
+                                mat.depthWrite = false;
+                            } else {
+                                mat.depthWrite = true;
+                            }
+                            mat.needsUpdate = true;
+                            anyChanged = true;
+                        }
+                    });
+                }
+            }
+        });
+
+        if (anyChanged) {
+            this.store.statusText = 'Status: Toggled X-Ray Mode for structures.';
+        }
     }
 
     public setJustDraggedGizmo(val: boolean) {
@@ -589,179 +621,19 @@ export class InteractionManager {
     }
 
     private autoConnectPipes() {
-        // ── Proximity merge (drift correction only) ─────────────────────────────
-        // Only collapse vertices that are within MERGE_DIST of each other.
-        // MERGE_DIST is intentionally tiny (0.05 inch) — it only cleans up
-        // floating-point drift between points that were already snapped to the
-        // same joint via snapToNearbyJoint. It is NOT a "close enough" heuristic.
-        // Two parallel pipes 0.6" apart will therefore never merge here.
-        const MERGE_DIST = InteractionManager.MERGE_DIST;
-        const allVertices: { group: THREE.Group; index: number; pos: THREE.Vector3 }[] = [];
-        this.drawState.allPipes.forEach(group => {
-            const pts = (group as any).sourcePoints as THREE.Vector3[];
-            pts.forEach((pt, idx) => allVertices.push({ group, index: idx, pos: pt }));
-        });
-        // Union-find style: merge nearby vertices to a canonical position
-        const canon = new Map<number, THREE.Vector3>(); // vertex array-index → canonical pos
-        for (let i = 0; i < allVertices.length; i++) {
-            if (canon.has(i)) continue;
-            canon.set(i, allVertices[i]!.pos.clone());
-            for (let j = i + 1; j < allVertices.length; j++) {
-                if (canon.has(j)) continue;
-                if (allVertices[i]!.pos.distanceTo(allVertices[j]!.pos) <= MERGE_DIST) {
-                    // Snap j to i’s canonical position and write it back
-                    const canonPos = canon.get(i)!;
-                    allVertices[j]!.pos.copy(canonPos);
-                    const pts = (allVertices[j]!.group as any).sourcePoints as THREE.Vector3[];
-                    pts[allVertices[j]!.index]!.copy(canonPos);
-                    canon.set(j, canonPos);
-                }
-            }
-        }
-
-        // Build a spatial map: quantised position key → list of (group, vertexIndex) occupants
-        const nodeMap = new Map<string, { group: THREE.Group, index: number }[]>();
-
-        this.drawState.allPipes.forEach(group => {
-            const pts = (group as any).sourcePoints as THREE.Vector3[];
-            pts.forEach((pt, idx) => {
-                const key = `${Math.round(pt.x * 1000)},${Math.round(pt.y * 1000)},${Math.round(pt.z * 1000)}`;
-                if (!nodeMap.has(key)) nodeMap.set(key, []);
-                nodeMap.get(key)!.push({ group, index: idx });
-            });
-        });
-
-        const groupsToRebuild = new Set<THREE.Group>();
-
-        nodeMap.forEach((occupants) => {
-            // Count how many pipe-branches arrive at this node
-            let totalBranches = 0;
-            occupants.forEach(occ => {
-                const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
-                totalBranches += (occ.index === 0 || occ.index === pts.length - 1) ? 1 : 2;
-            });
-
-            // Helper: direction AWAY from the junction along an occupant's pipe
-            const awayDir = (occ: { group: THREE.Group, index: number }): THREE.Vector3 => {
-                const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
-                if (occ.index === 0 && pts.length > 1) {
-                    return new THREE.Vector3().subVectors(pts[1]!, pts[0]!).normalize();
-                } else if (occ.index === pts.length - 1 && pts.length > 1) {
-                    return new THREE.Vector3().subVectors(pts[pts.length - 2]!, pts[pts.length - 1]!).normalize();
-                }
-                // Mid-vertex: average of both outgoing directions (shouldn't appear in 2-branch cross)
-                const d1 = new THREE.Vector3().subVectors(pts[occ.index - 1]!, pts[occ.index]!).normalize();
-                const d2 = new THREE.Vector3().subVectors(pts[occ.index + 1]!, pts[occ.index]!).normalize();
-                return d1.add(d2).normalize();
-            };
-
-            // Determine fitting type
-            let autoFitting = 'joint';
-
-            if (totalBranches <= 1) {
-                autoFitting = 'joint'; // isolated terminal — just a plain open end
-            } else if (totalBranches === 2) {
-                // Two separate pipe ends meeting — straight or elbow?
-                // If both occupants are end-vertices, compute the angle between their pipes.
-                const endOccs = occupants.filter(occ => {
-                    const pts = (occ.group as any).sourcePoints as THREE.Vector3[];
-                    return occ.index === 0 || occ.index === pts.length - 1;
-                });
-                if (endOccs.length === 2) {
-                    const dir0 = awayDir(endOccs[0]!);
-                    const dir1 = awayDir(endOccs[1]!);
-                    // Anti-parallel (dot ≈ -1) → straight through; otherwise → elbow
-                    if (dir0.dot(dir1) > -0.98) {
-                        autoFitting = 'elbow';
-                    }
-                }
-            } else if (totalBranches === 3) {
-                autoFitting = 'tee';
-            } else {
-                autoFitting = 'cross';
-            }
-
-            occupants.forEach((occ, i) => {
-                const metaMap = (occ.group as any).metaMap;
-                if (!metaMap) (occ.group as any).metaMap = { vertex: {}, edge: {} };
-                if (!metaMap.vertex[occ.index]) metaMap.vertex[occ.index] = {};
-
-                const currentFitting = metaMap.vertex[occ.index].fitting || 'joint';
-                const isManualOverride = ['valve', 'union', 'reducer', 'faucetSocket'].includes(currentFitting);
-
-                // Tees and Crosses: only the first occupant renders the physical fitting
-                let assignedFitting = autoFitting;
-                if ((autoFitting === 'tee' || autoFitting === 'cross') && i > 0) {
-                    assignedFitting = 'none'; // subsequent occupants are invisible at this node
-                }
-
-                // For cross-pipe elbows (two pipe ends meeting at an angle):
-                // Store the correct dirIn/dirOut for the renderer so the mesh is oriented properly.
-                if (autoFitting === 'elbow' && i === 0) {
-                    const endOccs = occupants.filter(o => {
-                        const pts = (o.group as any).sourcePoints as THREE.Vector3[];
-                        return o.index === 0 || o.index === pts.length - 1;
-                    });
-                    if (endOccs.length === 2) {
-                        const thisDir = awayDir(endOccs[0]!); // direction out of junction along THIS pipe
-                        const otherDir = awayDir(endOccs[1]!); // direction out of junction along OTHER pipe
-                        // dirIn  = inbound direction (from this pipe into junction) = −thisDir
-                        // dirOut = outbound direction (from junction into other pipe) = otherDir
-                        metaMap.vertex[occ.index].crossDirIn = thisDir.clone().negate();
-                        metaMap.vertex[occ.index].crossDirOut = otherDir.clone();
-                    }
-                } else if (autoFitting === 'elbow' && i > 0) {
-                    // Second occupant: assign 'none' — the first occupant renders the physical elbow.
-                    // Also flag elbowGap so the straight segment on this pipe leaves a gap of
-                    // bendSize (radius*1.5) at the junction — preventing overlap with the elbow curve.
-                    assignedFitting = 'none';
-                    metaMap.vertex[occ.index].elbowGap = true;
-                }
-
-                // Store all arm directions for tee/cross so PipeGenerator can orient the
-                // fitting and auto-detect T-duct (two collinear arms) vs Y-duct (wye).
-                if ((autoFitting === 'tee' || autoFitting === 'cross') && i === 0) {
-                    metaMap.vertex[occ.index].teeDirs = occupants.map(o => awayDir(o));
-                }
-
-                if (!isManualOverride && currentFitting !== assignedFitting) {
-                    metaMap.vertex[occ.index].fitting = assignedFitting;
-                    groupsToRebuild.add(occ.group);
-                } else if (!isManualOverride && autoFitting === 'elbow' && i === 0) {
-                    // Always rebuild when elbow dirs change, even if fitting type didn't change
-                    groupsToRebuild.add(occ.group);
-                } else if (!isManualOverride && autoFitting === 'elbow' && i > 0) {
-                    // Always rebuild the second occupant when elbowGap was just set
-                    groupsToRebuild.add(occ.group);
-                } else if (!isManualOverride && (autoFitting === 'tee' || autoFitting === 'cross') && i === 0) {
-                    // Always rebuild tee/cross owner so arm directions stay current
-                    groupsToRebuild.add(occ.group);
-                }
-            });
-        });
-
-        groupsToRebuild.forEach(group => {
-            const color = (group as any).materialColor;
-            const radius = (group as any).pipeRadius;
-            const metaMap = (group as any).metaMap;
-            const newGroup = createStraightPipeMesh((group as any).sourcePoints, color, radius, metaMap);
-
-            this.engine.scene.remove(group);
-            disposePipeMesh(group);
-
-            this.drawState.allPipes = this.drawState.allPipes.filter(p => p !== group);
-            this.engine.scene.add(newGroup);
-            this.drawState.allPipes.push(newGroup);
-
-            if (this.engine.transformControl.object === group) {
-                this.engine.transformControl.detach();
-            }
-        });
+        this.drawState.allPipes = resolveTopology(
+            this.drawState.allPipes,
+            this.engine,
+            InteractionManager.MERGE_DIST,
+            this.engine.transformControl
+        );
     }
 
     private onContextMenu(e: MouseEvent) {
         e.preventDefault();
         if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
+            const hasStructure = this.selectedElements.some(el => el.userData && (el.userData.isStructure || el.userData.type === 'floor' || el.userData.type === 'wall'));
+            this.store.contextMenuTarget = hasStructure ? 'structure' : 'pipe';
             this.store.contextMenuActive = true;
             this.store.contextMenuPosition = { x: e.clientX, y: e.clientY };
             this.store.tooltipVisible = false;

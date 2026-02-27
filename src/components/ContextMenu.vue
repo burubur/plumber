@@ -57,6 +57,11 @@ function selectSize(size: number) {
     window.dispatchEvent(new CustomEvent('update-pipe-properties', { detail: { radius: size } }));
     store.contextMenuActive = false;
 }
+
+function toggleXRay() {
+    window.dispatchEvent(new CustomEvent('toggle-xray'));
+    store.contextMenuActive = false;
+}
 </script>
 
 <template>
@@ -64,38 +69,46 @@ function selectSize(size: number) {
        id="context-menu" 
        :style="{ left: store.contextMenuPosition.x + 'px', top: store.contextMenuPosition.y + 'px' }">
       
-      <div class="menu-item has-submenu">
-          Color <span style="float:right; margin-left: 10px;">▸</span>
-          <div class="submenu-container" id="submenu-color">
-              <template v-for="(group, gi) in colorGroups" :key="group">
-                  <!-- Group divider line (skip first group) -->
-                  <div v-if="gi > 0" class="color-group-divider"></div>
-                  <!-- Group label -->
-                  <div class="color-group-label">{{ group }}</div>
-                  <!-- Color items in this group -->
-                  <div
-                    v-for="color in colorsInGroup(group)"
-                    :key="color.value"
-                    class="color-menu-item"
-                    @click.stop="selectColor(color.value)"
-                  >
-                    <span class="color-swatch" :style="{ background: color.value }"></span>
-                    {{ color.label }}
-                  </div>
-              </template>
-          </div>
-      </div>
-      
-      <div class="menu-item has-submenu">
-          Size <span style="float:right; margin-left: 10px;">▸</span>
-          <div class="submenu-container" id="submenu-size">
-              <div v-for="size in sizes" :key="size.label" 
-                   class="size-menu-item" 
-                   @click.stop="selectSize(size.value)">
-                  {{ size.label }}
+      <template v-if="store.contextMenuTarget === 'pipe'">
+          <div class="menu-item has-submenu">
+              Color <span style="float:right; margin-left: 10px;">▸</span>
+              <div class="submenu-container" id="submenu-color">
+                  <template v-for="(group, gi) in colorGroups" :key="group">
+                      <!-- Group divider line (skip first group) -->
+                      <div v-if="gi > 0" class="color-group-divider"></div>
+                      <!-- Group label -->
+                      <div class="color-group-label">{{ group }}</div>
+                      <!-- Color items in this group -->
+                      <div
+                        v-for="color in colorsInGroup(group)"
+                        :key="color.value"
+                        class="color-menu-item"
+                        @click.stop="selectColor(color.value)"
+                      >
+                        <span class="color-swatch" :style="{ background: color.value }"></span>
+                        {{ color.label }}
+                      </div>
+                  </template>
               </div>
           </div>
-      </div>
+          
+          <div class="menu-item has-submenu">
+              Size <span style="float:right; margin-left: 10px;">▸</span>
+              <div class="submenu-container" id="submenu-size">
+                  <div v-for="size in sizes" :key="size.label" 
+                       class="size-menu-item" 
+                       @click.stop="selectSize(size.value)">
+                      {{ size.label }}
+                  </div>
+              </div>
+          </div>
+      </template>
+
+      <template v-if="store.contextMenuTarget === 'structure'">
+          <div class="menu-item" @click.stop="toggleXRay">
+              <span style="margin-right: 8px;">👻</span> Toggle X-Ray
+          </div>
+      </template>
   </div>
 </template>
 

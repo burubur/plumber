@@ -9,6 +9,7 @@ export const usePlumberStore = defineStore('plumber', {
         isBoxSelecting: false,
         contextMenuActive: false,
         contextMenuPosition: { x: 0, y: 0 },
+        contextMenuTarget: 'pipe' as 'pipe' | 'structure',
         tooltipVisible: false,
         tooltipPosition: { x: 0, y: 0 },
         tooltipText: '',

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { InteractionManager } from './InteractionManager';
+import { animateFlowIndicators } from './PipeGenerator';
 
 export class PlumberEngine {
     public renderer!: THREE.WebGLRenderer;
@@ -542,6 +543,7 @@ export class PlumberEngine {
 
 
         if (this.interactionManager) this.interactionManager.update();
+        animateFlowIndicators();
         this.renderer.render(this.scene, this.camera);
     }
 
