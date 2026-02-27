@@ -120,13 +120,16 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Move Mode:** Pressing `M` executes physical mapping translating selected networks, components, or vertices across view space natively tracking Mouse X/Y to spatial delta.
 - **Axis constraints:** Lockingly pressing `X`, `Y`, `Z` forces manual sliding movements along an absolute specific direction exclusively. Releasing the mouse instantly regenerates connected edges resolving structurally tight geometric constraints.
 
-### Journey 5: Architectural Context (Floors & Walls)
-**As a** user, **I want to** generate abstract environmental barriers, **so that** I can route my plumbing safely around physical structural bounds (like slabs, joists, or drywall).
-- **Context Geometry Generation:** The UI must provide tools to instantly generate base primitive 3D meshes representing architectural "Floors" (horizontal slabs) and "Walls" (vertical partitions).
-- **Manipulability:** Unlike grid lines, these elements are fully interactive objects within the scene. Users must be able to physically select them and perform generic transformations:
-  - **Pulling/Moving (Translate):** Dragging the object across the spatial coordinates.
-  - **Rotating:** Rotating the object radially upon its core origin axis to angle walls properly.
-  - **Resizing/Scaling (Push/Pull):** Dragging specific handles or edges on the mesh to stretch its geometric volumetric length, width, or thickness (e.g. extending a 10ft wall to 20ft dynamically).
+### Journey 5: Architectural Context (Extrudable Base Primitives)
+**As a** user, **I want to** generate abstract environmental shapes (boxes), **so that** I can route my plumbing safely around customized physical structural bounds (like tailored slabs, custom-angled joists, or complex drywall layouts).
+- **Context Geometry Generation (The "Extrudable Box"):** Instead of rigid, predefined "Wall" or "Floor" tools, the UI provides a single generic, manipulable 3D primitive: the **Extrudable Box**. This single primitive acts as the foundation from which any localized structure (floor, wall, ceiling, pillar) is formed.
+- **Hierarchical Geometry (Blender Philosophy):** Structural meshes are composed of native components—**Vertices, Edges, and Faces (Shapes)**. Building on the core interaction model, these structural elements can be granularly edited:
+  - **Face Selection & Separation:** Users can single-click to select the whole structure (Object Mode), and double-click to dive into **Edit Mode** isolating specific 2D Faces of the volumetric box. Faces can be isolated, deleted, or separated from the monolithic block to form independent thin 2D structural bounds.
+  - **Push/Pull Extrusion (SketchUp-style):** When a Face is selected in Edit Mode, the primary contextual action is **Extrusion**. Dragging the face outward dynamically generates new connected spanning edges and perpendicular faces, effortlessly stretching the geometry to form new volumetric halls, L-shaped slabs, or staggered columns seamlessly.
+- **Core Manipulability:** Beyond face extrusion, the standard transform tools apply to structures at both the Object level (the whole assembled mesh) and the Sub-object level (individual Vertices, Edges, Faces):
+  - **Translate (Move):** Dragging the entire structural object or pinpointing specific sub-elements across spatial coordinates.
+  - **Rotate:** Radially angling whole walls, or tweaking specific edges to introduce slopes to otherwise flat geometries.
+  - **Scale:** Resizing the foundational primitive structurally before diving into deeper face-level extrusion operations.
 
 ### Journey 6: Persistence Across Sessions
 **As a** user, **I want to** have my workspace automatically saved securely.
