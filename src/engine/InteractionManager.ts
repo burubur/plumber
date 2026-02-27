@@ -42,6 +42,7 @@ export class InteractionManager {
     private clickCount: number = 0;
     private isWireframeMode: boolean = false;
     private sharedWireframeMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.3 });
+    private structureInvisibleMaterial: THREE.Material | null = null;
     public buildStructures: THREE.Mesh[] = [];
     public selectedElements: { pipeGroup?: THREE.Group, object?: THREE.Object3D, type: string, index?: number, startIndex?: number, endIndex?: number }[] = [];
     private activeBlinkingMeshes: THREE.Object3D[] = [];
@@ -374,7 +375,7 @@ export class InteractionManager {
 
             if (!edges) {
                 const edgesGeo = new THREE.EdgesGeometry(struct.geometry);
-                const edgesMat = new THREE.LineBasicMaterial({ color: 0x000000, depthTest: false });
+                const edgesMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthTest: false });
                 edges = new THREE.LineSegments(edgesGeo, edgesMat);
                 edges.userData = { isStructureEdges: true };
                 edges.renderOrder = 1;
@@ -401,12 +402,10 @@ export class InteractionManager {
 
             if (showElements) {
                 edges.visible = this.store.subSelectionMode === 'edge' || this.store.subSelectionMode === 'face' || this.isWireframeMode;
-                vertices.visible = this.store.subSelectionMode === 'vertex' || this.isWireframeMode;
+                vertices.visible = this.store.subSelectionMode === 'vertex' || (this.isWireframeMode && this.store.isEditMode);
 
                 if (this.isWireframeMode) {
                     edges.visible = true;
-                    // In wireframe, always make vertices easily visible
-                    vertices.visible = true;
                 }
             } else {
                 edges.visible = false;
@@ -1879,6 +1878,10 @@ export class InteractionManager {
             this.isWireframeMode = !this.isWireframeMode;
             this.store.isWireframeMode = this.isWireframeMode; // reflect in UI
 
+            if (!this.structureInvisibleMaterial) {
+                this.structureInvisibleMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+            }
+
             this.engine.scene.traverse((child) => {
                 if (child.userData) {
                     if (child.userData.isWireframeVisual) {
@@ -1887,11 +1890,13 @@ export class InteractionManager {
                         child.visible = !this.isWireframeMode;
                     } else if ((child.userData.type === 'structure' || child.userData.isStructure) && child instanceof THREE.Mesh) {
                         if (!child.userData.originalMaterial) child.userData.originalMaterial = child.material;
-                        child.material = this.isWireframeMode ? this.sharedWireframeMaterial : child.userData.originalMaterial;
+                        child.material = this.isWireframeMode ? this.structureInvisibleMaterial : child.userData.originalMaterial;
                     }
                 }
             });
             this.updateSelectionState(); // refresh active blinking to toggle visuals
+            this.updateStructureVisuals(); // explicitly force structure visuals update
+
             this.store.statusText = `Status: Render Mode — ${this.isWireframeMode ? 'Wireframe' : 'Solid'}`;
         }
 
