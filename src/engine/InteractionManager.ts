@@ -234,6 +234,7 @@ export class InteractionManager {
         }
 
         posAttribute.needsUpdate = true;
+        this.updateStructureVisuals();
     }
 
     private centerView() {
@@ -410,6 +411,66 @@ export class InteractionManager {
             } else {
                 edges.visible = false;
                 vertices.visible = false;
+            }
+
+            // Selection Highlight
+            let highlight = struct.children.find(c => c.userData.isActiveSelectionHighlight) as THREE.Points | THREE.LineSegments | THREE.Mesh;
+            if (highlight) {
+                struct.remove(highlight);
+                highlight.geometry.dispose();
+                (highlight.material as THREE.Material).dispose();
+            }
+
+            if (isSelected && this.store.isEditMode && this.activeFaceIndices.length > 0 && this.selectedElements[0]?.object === struct) {
+                const posAttr = struct.geometry.getAttribute('position');
+
+                if (this.store.subSelectionMode === 'vertex') {
+                    const pts: THREE.Vector3[] = [];
+                    this.activeFaceIndices.forEach(idx => pts.push(new THREE.Vector3().fromBufferAttribute(posAttr, idx)));
+                    const hGeo = new THREE.BufferGeometry().setFromPoints(pts);
+                    const hMat = new THREE.PointsMaterial({ color: 0xffa500, size: 0.8, sizeAttenuation: true, depthTest: false, transparent: true });
+                    const pHighlight = new THREE.Points(hGeo, hMat);
+                    pHighlight.userData = { isActiveSelectionHighlight: true };
+                    pHighlight.renderOrder = 3;
+                    struct.add(pHighlight);
+                } else if (this.store.subSelectionMode === 'edge') {
+                    const uniquePts: THREE.Vector3[] = [];
+                    this.activeFaceIndices.forEach(idx => {
+                        const p = new THREE.Vector3().fromBufferAttribute(posAttr, idx);
+                        if (!uniquePts.some(up => up.distanceToSquared(p) < 0.001)) uniquePts.push(p);
+                    });
+                    if (uniquePts.length >= 2) {
+                        const hGeo = new THREE.BufferGeometry().setFromPoints(uniquePts.slice(0, 2));
+                        const hMat = new THREE.LineBasicMaterial({ color: 0xffa500, transparent: true, opacity: 0.9, depthTest: false });
+                        const lHighlight = new THREE.LineSegments(hGeo, hMat);
+                        lHighlight.userData = { isActiveSelectionHighlight: true };
+                        lHighlight.renderOrder = 3;
+                        struct.add(lHighlight);
+                    }
+                } else if (this.store.subSelectionMode === 'face') {
+                    const hPts: number[] = [];
+                    const indexAttr = struct.geometry.getIndex();
+                    const trianglesCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
+
+                    for (let t = 0; t < trianglesCount; t++) {
+                        const indices = indexAttr ? [indexAttr.getX(t * 3), indexAttr.getX(t * 3 + 1), indexAttr.getX(t * 3 + 2)] : [t * 3, t * 3 + 1, t * 3 + 2];
+                        if (indices.every(idx => this.activeFaceIndices.includes(idx))) {
+                            indices.forEach(idx => {
+                                hPts.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
+                            });
+                        }
+                    }
+
+                    if (hPts.length > 0) {
+                        const hGeo = new THREE.BufferGeometry();
+                        hGeo.setAttribute('position', new THREE.Float32BufferAttribute(hPts, 3));
+                        const hMat = new THREE.MeshBasicMaterial({ color: 0xffa500, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthTest: false });
+                        const fHighlight = new THREE.Mesh(hGeo, hMat);
+                        fHighlight.userData = { isActiveSelectionHighlight: true };
+                        fHighlight.renderOrder = 3;
+                        struct.add(fHighlight);
+                    }
+                }
             }
         });
     }
