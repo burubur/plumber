@@ -8,7 +8,7 @@ function setMode(mode: 'draw' | 'select' | 'guide') {
   store.setAppMode(mode);
 }
 
-function addStructure(type: 'floor' | 'wall') {
+function addStructure(type: 'box') {
     window.dispatchEvent(new CustomEvent('add-structure', { detail: { type } }));
 }
 
@@ -43,11 +43,8 @@ function toggleEditMode() {
         <Ruler />
     </button>
     <div class="divider"></div>
-    <button class="tool-btn" @click="addStructure('floor')" title="Add Floor">
-        <Square />
-    </button>
-    <button class="tool-btn" @click="addStructure('wall')" title="Add Wall">
-        <PanelLeft />
+    <button class="tool-btn" @click="addStructure('box')" title="Add Extrudable Box">
+        <Box />
     </button>
     <div class="divider"></div>
     <button class="tool-btn" :disabled="!store.canUndo" @click="undo" title="Undo (Cmd+Z)">

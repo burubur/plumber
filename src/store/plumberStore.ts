@@ -32,6 +32,7 @@ export const usePlumberStore = defineStore('plumber', {
         // false = Object Mode: clicks select whole pipe groups
         // true  = Edit Mode:   clicks select individual joints / segments
         isEditMode: false,
+        subSelectionMode: 'face' as 'vertex' | 'edge' | 'face', // 1=vertex, 2=edge, 3=face
 
         // Simple arrays/objects that don't need deep reactivity can be kept out of state, 
         // or stored as opaque objects if needed by the UI. For performance with Three.js objects,

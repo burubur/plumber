@@ -26,6 +26,13 @@ export class InteractionManager {
         startPoint: null as THREE.Vector3 | null,
         ghostLine: null as THREE.LineSegments | null
     };
+    private previousHoveredElement: { mesh: THREE.Mesh | THREE.LineSegments | THREE.Points, material: THREE.Material | THREE.Material[] } | null = null;
+
+    // Extrudable Box State
+    private activeFaceGizmo: THREE.Mesh | null = null;
+    private startingFaceGizmoPos: THREE.Vector3 = new THREE.Vector3();
+    private activeFaceIndices: number[] = [];
+    private originalBoxVertices: Float32Array | null = null;
 
     private lastIntersectPoint: THREE.Vector3 | null = null;
 
@@ -94,6 +101,12 @@ export class InteractionManager {
         window.addEventListener('pointermove', this.onPointerMove);
         window.addEventListener('pointerdown', this.onPointerDown);
         window.addEventListener('pointerup', this.onPointerUp);
+        this.engine.transformControl.addEventListener('change', () => {
+            if (this.engine.transformControl.dragging && this.activeFaceGizmo && this.selectedElements.length > 0) {
+                this.updateExtrusionFromGizmo();
+            }
+        });
+
         window.addEventListener('keydown', this.onKeyDown);
         this.engine.renderer.domElement.addEventListener("contextmenu", this.onContextMenu);
         window.addEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
@@ -120,22 +133,23 @@ export class InteractionManager {
     private justDraggedGizmo = false;
     private handleAddStructure(event: CustomEvent) {
         const type = event.detail.type;
-        let geo, mat;
-        if (type === 'floor') {
-            geo = new THREE.BoxGeometry(10, 0.2, 10);
-            mat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.8 });
-        } else {
-            geo = new THREE.BoxGeometry(10, 3, 0.2);
-            mat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.8 });
-        }
-        const mesh = new THREE.Mesh(geo, mat);
-        if (type === 'floor') mesh.position.set(0, -0.1, 0); // Flush top to 0
-        else mesh.position.set(0, 1.5, -5); // Default wall pushed back a bit
+        let geo = new THREE.BoxGeometry(10, 10, 10);
 
+        // Keep standard materials, but ensure it's DoubleSide for face-slicing
+        let mat = new THREE.MeshStandardMaterial({
+            color: 0x94a3b8,
+            transparent: true,
+            opacity: 0.8,
+            side: THREE.DoubleSide
+        });
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(0, 5, 0);
         mesh.userData = { isStructure: true, type: type };
+
         this.engine.scene.add(mesh);
         this.buildStructures.push(mesh);
-        this.store.statusText = `Status: Added ${type}. Switch to Select mode to Edit/Delete.`;
+        this.store.statusText = `Status: Added Extrudable Box. Switch to Select mode to Edit/Delete.`;
         if (this.stateManager) this.stateManager.saveState();
     }
 
@@ -170,9 +184,55 @@ export class InteractionManager {
 
     public setJustDraggedGizmo(val: boolean) {
         this.justDraggedGizmo = val;
+
+        if (val && this.activeFaceGizmo && this.selectedElements.length > 0) {
+            const struct = this.selectedElements[0].object as THREE.Mesh;
+            if (struct && struct.userData.isStructure) {
+                this.startingFaceGizmoPos.copy(this.activeFaceGizmo.position);
+                const posAttr = struct.geometry.getAttribute('position');
+                if (posAttr) {
+                    this.originalBoxVertices = new Float32Array(posAttr.array);
+                }
+            }
+        }
+
         if (!val && this.stateManager) {
+            // Need to update normals after completing a drag
+            if (this.activeFaceGizmo && this.selectedElements.length > 0) {
+                const struct = this.selectedElements[0].object as THREE.Mesh;
+                if (struct && struct.userData.isStructure && struct.geometry) {
+                    struct.geometry.computeBoundingBox();
+                    struct.geometry.computeBoundingSphere();
+                    struct.geometry.computeVertexNormals();
+                }
+            }
             this.stateManager.saveState();
         }
+    }
+
+    private updateExtrusionFromGizmo() {
+        if (!this.activeFaceGizmo || this.selectedElements.length === 0 || !this.originalBoxVertices) return;
+        const struct = this.selectedElements[0].object as THREE.Mesh;
+        if (!struct || !struct.userData.isStructure) return;
+
+        // Gizmo moved in world space. We need delta in the Box's local space.
+        const startLocal = struct.worldToLocal(this.startingFaceGizmoPos.clone());
+        const currentLocal = struct.worldToLocal(this.activeFaceGizmo.position.clone());
+        const delta = currentLocal.sub(startLocal);
+
+        const geo = struct.geometry as THREE.BufferGeometry;
+        const posAttribute = geo.getAttribute('position');
+        const posArray = posAttribute.array as Float32Array;
+
+        // Apply delta to only the active face vertices
+        for (let i = 0; i < this.activeFaceIndices.length; i++) {
+            const vIdx = this.activeFaceIndices[i];
+            posArray[vIdx * 3] = this.originalBoxVertices[vIdx * 3] + delta.x;
+            posArray[vIdx * 3 + 1] = this.originalBoxVertices[vIdx * 3 + 1] + delta.y;
+            posArray[vIdx * 3 + 2] = this.originalBoxVertices[vIdx * 3 + 2] + delta.z;
+        }
+
+        posAttribute.needsUpdate = true;
     }
 
     private centerView() {
@@ -302,6 +362,56 @@ export class InteractionManager {
                     enroll(child); // enroll regardless of visibility / render mode
                 }
             });
+        });
+
+        this.updateStructureVisuals();
+    }
+
+    private updateStructureVisuals() {
+        this.buildStructures.forEach(struct => {
+            let edges = struct.children.find(c => c.userData.isStructureEdges) as THREE.LineSegments;
+            let vertices = struct.children.find(c => c.userData.isStructureVertices) as THREE.Points;
+
+            if (!edges) {
+                const edgesGeo = new THREE.EdgesGeometry(struct.geometry);
+                const edgesMat = new THREE.LineBasicMaterial({ color: 0x000000, depthTest: false });
+                edges = new THREE.LineSegments(edgesGeo, edgesMat);
+                edges.userData = { isStructureEdges: true };
+                edges.renderOrder = 1;
+                struct.add(edges);
+            } else {
+                edges.geometry.dispose();
+                edges.geometry = new THREE.EdgesGeometry(struct.geometry);
+            }
+
+            if (!vertices) {
+                const posGeo = new THREE.BufferGeometry();
+                posGeo.setAttribute('position', struct.geometry.getAttribute('position'));
+                const vertMat = new THREE.PointsMaterial({ color: 0xef4444, size: 0.5, sizeAttenuation: true, depthTest: false });
+                vertices = new THREE.Points(posGeo, vertMat);
+                vertices.userData = { isStructureVertices: true };
+                vertices.renderOrder = 2;
+                struct.add(vertices);
+            } else {
+                vertices.geometry.setAttribute('position', struct.geometry.getAttribute('position'));
+            }
+
+            const isSelected = this.selectedElements.some(e => e.object === struct || e.object === edges || e.object === vertices);
+            const showElements = this.isWireframeMode || (this.store.isEditMode && isSelected);
+
+            if (showElements) {
+                edges.visible = this.store.subSelectionMode === 'edge' || this.store.subSelectionMode === 'face' || this.isWireframeMode;
+                vertices.visible = this.store.subSelectionMode === 'vertex' || this.isWireframeMode;
+
+                if (this.isWireframeMode) {
+                    edges.visible = true;
+                    // In wireframe, always make vertices easily visible
+                    vertices.visible = true;
+                }
+            } else {
+                edges.visible = false;
+                vertices.visible = false;
+            }
         });
     }
 
@@ -754,6 +864,9 @@ export class InteractionManager {
             if (event.button === 2) {
                 if (intersects.length > 0) {
                     let hitObj = intersects[0]!.object as THREE.Mesh;
+                    if (hitObj.userData.isStructureVertices || hitObj.userData.isStructureEdges) {
+                        hitObj = hitObj.parent as THREE.Mesh;
+                    }
                     if (hitObj.userData.isStructure || hitObj.userData.type === 'guide') {
                         this.selectedElements = [{
                             type: hitObj.userData.type === 'guide' ? 'guide' : 'structure',
@@ -761,6 +874,7 @@ export class InteractionManager {
                         }];
                         this.engine.transformControl.attach(hitObj);
                     } else {
+                        // ...
                         let targetGroup: THREE.Group = hitObj.parent as THREE.Group;
                         {
                             let cursor: THREE.Object3D | null = hitObj;
@@ -808,28 +922,210 @@ export class InteractionManager {
             }
             this.lastClickTime = now;
 
+            const isDoubleClick = this.clickCount === 2;
+            const isTripleClick = this.clickCount === 3;
+            // Reset after triple so a 4th click behaves like a fresh single-click
+            if (isTripleClick) this.clickCount = 0;
+
 
             if (intersects.length > 0) {
                 let hitObj = intersects[0]!.object as THREE.Mesh;
+                if (hitObj.userData.isStructureVertices || hitObj.userData.isStructureEdges) {
+                    hitObj = hitObj.parent as THREE.Mesh;
+                }
 
                 if (hitObj.userData.isStructure || hitObj.userData.type === 'guide') {
                     if (!event.shiftKey) {
                         this.selectedElements = [];
                         this.engine.transformControl.detach();
+                        this.engine.transformControl.showX = true;
+                        this.engine.transformControl.showY = true;
+                        this.engine.transformControl.showZ = true;
+                        this.engine.transformControl.setSpace('world');
+
+                        if (this.activeFaceGizmo && this.activeFaceGizmo.parent) {
+                            this.engine.scene.remove(this.activeFaceGizmo);
+                            this.activeFaceGizmo = null;
+                        }
                     }
-                    this.selectedElements.push({
-                        type: hitObj.userData.type === 'guide' ? 'guide' : 'structure',
-                        object: hitObj
-                    });
-                    this.engine.transformControl.attach(hitObj);
-                    this.updateSelectionState();
-                    // Pivot orbit to the object's bounding-box centre (keeps camera distance = no zoom change)
-                    {
+
+                    if (isDoubleClick) {
+                        this.store.setAppMode('select');
+                        this.store.isEditMode = true; // Double click on structure toggles Edit Mode
+                    }
+
+                    if (this.store.isEditMode && hitObj.userData.isStructure) {
+                        const localHitPoint = hitObj.worldToLocal(intersects[0].point.clone());
+                        const posAttr = hitObj.geometry.getAttribute('position');
+                        const normAttr = hitObj.geometry.getAttribute('normal');
+
+                        let face = intersects[0].face;
+                        // If we clicked on an edge or vertex visual, we might not get a face.
+                        // Let's find the closest face normal.
+                        let normal = new THREE.Vector3(0, 0, 1);
+                        if (face) {
+                            normal = face.normal.clone();
+                        } else {
+                            // Find closest vertex to infer normal from its average normal, or just skip face mode
+                            // It's acceptable to just pick the closest vertex normal
+                            let closestIdx = -1;
+                            let minDistSq = Infinity;
+                            for (let i = 0; i < posAttr.count; i++) {
+                                const p = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                                const distSq = p.distanceToSquared(localHitPoint);
+                                if (distSq < minDistSq) {
+                                    minDistSq = distSq;
+                                    closestIdx = i;
+                                }
+                            }
+                            if (closestIdx !== -1) {
+                                normal = new THREE.Vector3().fromBufferAttribute(normAttr, closestIdx);
+                            }
+                        }
+
+                        this.activeFaceIndices = [];
+                        let centerPos = new THREE.Vector3();
+                        let gizmoNormal = new THREE.Vector3(0, 0, 1);
+
+                        if (this.store.subSelectionMode === 'face') {
+                            // Find all vertices sharing this normal
+                            for (let i = 0; i < normAttr.count; i++) {
+                                const vNorm = new THREE.Vector3().fromBufferAttribute(normAttr, i);
+                                if (vNorm.distanceToSquared(normal) < 0.01) {
+                                    this.activeFaceIndices.push(i);
+                                    const p = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                                    centerPos.add(p);
+                                }
+                            }
+                            gizmoNormal = normal;
+                        } else if (this.store.subSelectionMode === 'vertex') {
+                            // Find closest vertex in the mesh
+                            let closestIdx = -1;
+                            let minDistSq = Infinity;
+                            for (let i = 0; i < posAttr.count; i++) {
+                                const p = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                                const distSq = p.distanceToSquared(localHitPoint);
+                                if (distSq < minDistSq) {
+                                    minDistSq = distSq;
+                                    closestIdx = i;
+                                }
+                            }
+                            if (closestIdx !== -1) {
+                                const closestPoint = new THREE.Vector3().fromBufferAttribute(posAttr, closestIdx);
+                                // A vertex in a BoxGeometry is typically duplicated. Select all duplicates.
+                                for (let i = 0; i < posAttr.count; i++) {
+                                    const p = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                                    if (p.distanceToSquared(closestPoint) < 0.001) {
+                                        this.activeFaceIndices.push(i);
+                                        centerPos.add(p);
+                                    }
+                                }
+                            }
+                        } else if (this.store.subSelectionMode === 'edge') {
+                            // Find closest edge on the hit face or all faces
+                            let bestEdge = [-1, -1];
+                            let minDistToEdgeSq = Infinity;
+
+                            const indexAttr = hitObj.geometry.getIndex();
+                            const trianglesCount = face ? 1 : (indexAttr ? indexAttr.count / 3 : posAttr.count / 3);
+
+                            for (let t = 0; t < trianglesCount; t++) {
+                                const indices = face ? [face.a, face.b, face.c] :
+                                    (indexAttr ? [indexAttr.getX(t * 3), indexAttr.getX(t * 3 + 1), indexAttr.getX(t * 3 + 2)] : [t * 3, t * 3 + 1, t * 3 + 2]);
+
+                                for (let i = 0; i < 3; i++) {
+                                    const aIdx = indices[i];
+                                    const bIdx = indices[(i + 1) % 3];
+                                    const a = new THREE.Vector3().fromBufferAttribute(posAttr, aIdx);
+                                    const b = new THREE.Vector3().fromBufferAttribute(posAttr, bIdx);
+
+                                    const line = new THREE.Line3(a, b);
+                                    const closestOnLine = new THREE.Vector3();
+                                    line.closestPointToPoint(localHitPoint, true, closestOnLine);
+                                    const distSq = closestOnLine.distanceToSquared(localHitPoint);
+                                    if (distSq < minDistToEdgeSq) {
+                                        minDistToEdgeSq = distSq;
+                                        bestEdge = [aIdx, bIdx];
+                                    }
+                                }
+                            }
+                            if (bestEdge[0] !== -1) {
+                                const pA = new THREE.Vector3().fromBufferAttribute(posAttr, bestEdge[0]);
+                                const pB = new THREE.Vector3().fromBufferAttribute(posAttr, bestEdge[1]);
+                                // Find all duplicates of these two vertices
+                                for (let i = 0; i < posAttr.count; i++) {
+                                    const p = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                                    if (p.distanceToSquared(pA) < 0.001 || p.distanceToSquared(pB) < 0.001) {
+                                        if (!this.activeFaceIndices.includes(i)) {
+                                            this.activeFaceIndices.push(i);
+                                            centerPos.add(p);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (this.activeFaceIndices.length > 0) {
+                            centerPos.divideScalar(this.activeFaceIndices.length);
+
+                            if (!this.activeFaceGizmo) {
+                                this.activeFaceGizmo = new THREE.Mesh(
+                                    new THREE.BoxGeometry(0.1, 0.1, 0.1),
+                                    new THREE.MeshBasicMaterial({ color: 0xffff00, visible: false })
+                                );
+                            }
+                            this.engine.scene.add(this.activeFaceGizmo);
+
+                            this.activeFaceGizmo.position.copy(centerPos);
+                            this.activeFaceGizmo.position.applyMatrix4(hitObj.matrixWorld); // move to world space
+                            this.activeFaceGizmo.quaternion.copy(hitObj.quaternion);
+
+                            this.selectedElements.push({
+                                type: 'structure', // Reused so transformControl connects to gizmo
+                                object: hitObj
+                            });
+
+                            this.engine.transformControl.attach(this.activeFaceGizmo);
+
+                            if (this.store.subSelectionMode === 'face') {
+                                this.engine.transformControl.showX = Math.abs(gizmoNormal.x) > 0.9;
+                                this.engine.transformControl.showY = Math.abs(gizmoNormal.y) > 0.9;
+                                this.engine.transformControl.showZ = Math.abs(gizmoNormal.z) > 0.9;
+                            } else {
+                                this.engine.transformControl.showX = true;
+                                this.engine.transformControl.showY = true;
+                                this.engine.transformControl.showZ = true;
+                            }
+
+                            this.engine.transformControl.setSpace('local');
+
+                            this.store.statusText = `Status: Edit Mode — ${this.store.subSelectionMode} selected.`;
+
+                            const box = new THREE.Box3().setFromObject(this.activeFaceGizmo);
+                            const centre = new THREE.Vector3();
+                            box.getCenter(centre);
+                            this.engine.pivotTo(centre);
+                        }
+                    } else {
+                        // Object Selection Logic
+                        this.store.isEditMode = false;
+                        this.selectedElements.push({
+                            type: hitObj.userData.type === 'guide' ? 'guide' : 'structure',
+                            object: hitObj
+                        });
+                        this.engine.transformControl.attach(hitObj);
+                        this.engine.transformControl.showX = true;
+                        this.engine.transformControl.showY = true;
+                        this.engine.transformControl.showZ = true;
+                        this.engine.transformControl.setSpace('world');
+
+                        this.store.statusText = hitObj.userData.isStructure ? 'Status: Object Mode — Box selected.' : 'Status: Guide selected.';
                         const box = new THREE.Box3().setFromObject(hitObj);
                         const centre = new THREE.Vector3();
                         box.getCenter(centre);
                         this.engine.pivotTo(centre);
                     }
+                    this.updateSelectionState();
                     return;
                 }
 
@@ -938,10 +1234,6 @@ export class InteractionManager {
                 //  • Single-click  → select whole pipe group (Object Mode)
                 //  • Double-click  → enter Edit Mode, select the exact joint or segment under cursor
                 //  • Triple-click  → from a segment, promote to the closest joint (vertex) to the hit point
-                const isDoubleClick = this.clickCount === 2;
-                const isTripleClick = this.clickCount === 3;
-                // Reset after triple so a 4th click behaves like a fresh single-click
-                if (isTripleClick) this.clickCount = 0;
 
                 // ── Helper: select closest vertex to the ray-hit point (for triple-click) ─
                 const selectClosestVertex = (hitPoint: THREE.Vector3) => {
@@ -1029,7 +1321,16 @@ export class InteractionManager {
                 if (!event.shiftKey) {
                     this.selectedElements = [];
                     this.engine.transformControl.detach();
+                    this.engine.transformControl.showX = true;
+                    this.engine.transformControl.showY = true;
+                    this.engine.transformControl.showZ = true;
+                    this.engine.transformControl.setSpace('world');
+                    if (this.activeFaceGizmo && this.activeFaceGizmo.parent) {
+                        this.engine.scene.remove(this.activeFaceGizmo);
+                        this.activeFaceGizmo = null;
+                    }
                     this.store.statusText = "Status: Selection cleared.";
+                    this.updateSelectionState();
                 }
 
                 this.isBoxSelecting = true;
@@ -1601,10 +1902,39 @@ export class InteractionManager {
             // Also clear any active selection so the switch feels clean
             this.selectedElements = [];
             this.engine.transformControl.detach();
+            this.engine.transformControl.showX = true;
+            this.engine.transformControl.showY = true;
+            this.engine.transformControl.showZ = true;
+            this.engine.transformControl.setSpace('world');
+            if (this.activeFaceGizmo && this.activeFaceGizmo.parent) {
+                this.engine.scene.remove(this.activeFaceGizmo);
+                this.activeFaceGizmo = null;
+            }
             this.updateSelectionState();
             this.store.statusText = this.store.isEditMode
                 ? 'Status: Edit Mode — click a joint or segment to select it.'
                 : 'Status: Object Mode — click a pipe to select it.';
+            return;
+        }
+
+        // Sub-Object Selection Mode toggles (1, 2, 3) inside Edit Mode
+        if (this.store.isEditMode) {
+            if (e.key === '1') {
+                this.store.subSelectionMode = 'vertex';
+                this.updateSelectionState();
+                this.store.statusText = 'Selection Mode: Vertex (1)';
+                return;
+            } else if (e.key === '2') {
+                this.store.subSelectionMode = 'edge';
+                this.updateSelectionState();
+                this.store.statusText = 'Selection Mode: Edge (2)';
+                return;
+            } else if (e.key === '3') {
+                this.store.subSelectionMode = 'face';
+                this.updateSelectionState();
+                this.store.statusText = 'Selection Mode: Face (3)';
+                return;
+            }
         }
 
         if (e.key === 'o' || e.key === 'O') {

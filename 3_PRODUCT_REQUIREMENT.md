@@ -124,12 +124,15 @@ To effortlessly build structural plumbing networks, generating elements relies o
 **As a** user, **I want to** generate abstract environmental shapes (boxes), **so that** I can route my plumbing safely around customized physical structural bounds (like tailored slabs, custom-angled joists, or complex drywall layouts).
 - **Context Geometry Generation (The "Extrudable Box"):** Instead of rigid, predefined "Wall" or "Floor" tools, the UI provides a single generic, manipulable 3D primitive: the **Extrudable Box**. This single primitive acts as the foundation from which any localized structure (floor, wall, ceiling, pillar) is formed.
 - **Hierarchical Geometry (Blender Philosophy):** Structural meshes are composed of native components—**Vertices, Edges, and Faces (Shapes)**. Building on the core interaction model, these structural elements can be granularly edited:
-  - **Face Selection & Separation:** Users can single-click to select the whole structure (Object Mode), and double-click to dive into **Edit Mode** isolating specific 2D Faces of the volumetric box. Faces can be isolated, deleted, or separated from the monolithic block to form independent thin 2D structural bounds.
-  - **Push/Pull Extrusion (SketchUp-style):** When a Face is selected in Edit Mode, the primary contextual action is **Extrusion**. Dragging the face outward dynamically generates new connected spanning edges and perpendicular faces, effortlessly stretching the geometry to form new volumetric halls, L-shaped slabs, or staggered columns seamlessly.
-- **Core Manipulability:** Beyond face extrusion, the standard transform tools apply to structures at both the Object level (the whole assembled mesh) and the Sub-object level (individual Vertices, Edges, Faces):
-  - **Translate (Move):** Dragging the entire structural object or pinpointing specific sub-elements across spatial coordinates.
-  - **Rotate:** Radially angling whole walls, or tweaking specific edges to introduce slopes to otherwise flat geometries.
-  - **Scale:** Resizing the foundational primitive structurally before diving into deeper face-level extrusion operations.
+  - **Sub-Object Selection Modes (1, 2, 3):** To emulate Blender editing, structural topologies provide three distinct selection modes toggled by pressing `1` (Vertex), `2` (Edge), and `3` (Face) while in Edit Mode.
+    - **Vertex Mode (1):** Displays discrete points at corners. Users can select and translate individual corner points to warp the structure.
+    - **Edge Mode (2):** Highlights the boundary lines connecting vertices. Selecting and translating an edge skews the connected faces.
+    - **Face Mode (3):** Highlights solid polygons. Selected faces can be translated or explicitly extruded (Push/Pull) along their normal to stretch the bounding volume seamlessly.
+  - **Wireframe / Object Interaction Visuals:** While editing structures or when Wireframe render mode is active, the app clearly displays the box topology. Edges become visible outlines, and vertices materialize as clickable dots, allowing precise element targeting.
+  - **Face Separation:** Users can separate specific 2D Faces of an extruded block to form independent thin 2D structural bounds.
+- **Core Manipulability:** The standard transform tools apply to structures at both the Object level (the whole assembled mesh) and the Sub-object level (individual Vertices, Edges, Faces):
+  - **Translate (Move):** Dragging the entire structural object or pinpointing specific sub-elements across spatial coordinates. For faces, this can trigger push/pull extrusions.
+  - **Rotate / Scale:** Tweaking specific boundaries globally or introducing slopes to otherwise flat geometries.
 
 ### Journey 6: Persistence Across Sessions
 **As a** user, **I want to** have my workspace automatically saved securely.

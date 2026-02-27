@@ -38,8 +38,12 @@ To support massive MEP networks practically without generating monolithic, hard-
 
 ### 3.2 Extrudable Structural Architecture
 To provide contextual obstacles and boundaries (walls, floors), the system employs manipulable architectural primitives governed by the same hierarchical philosophy:
-- **Base Primitive (The Extrudable Box):** Initiated as a standard `THREE.BoxGeometry` (or constructed via primitives), acting as the foundational clay. Structural geometry is maintained natively via `THREE.BufferGeometry` attributes (positions, normals, indices).
-- **Sub-Object Selection (Faces/Edges/Vertices):** To emulate SketchUp and Blender editing, raycasting interprets hits not just at the `THREE.Mesh` object level, but calculates precise intersections against the underlying index groups (Faces) to determine the exact 2D plane selected by the user.
+- **Base Primitive (The Extrudable Box):** Initiated as a standard `THREE.BoxGeometry`. Structural geometry is maintained natively via `THREE.BufferGeometry` attributes (positions, normals, indices).
+- **Sub-Object Selection Modes (1, 2, 3):** To emulate SketchUp and Blender editing, raycasting interprets hits at specific topological levels depending on the active sub-selection mode (`1` for Vertex, `2` for Edge, `3` for Face):
+  - **Vertex Selection:** Generates `THREE.Points` wrappers for precise corner hit detection.
+  - **Edge Selection:** Uses `THREE.LineSegments` boundaries to identify and highlight active edges.
+  - **Face Selection:** Computes intersections against underlying index groups to determine the specific 2D polygon selected by the user.
+- **Wireframe & Sub-element Visualization:** When structural meshes enter Edit Mode, `THREE.LineSegments` or `EdgesGeometry` immediately instantiate visual wireframe overlays globally on the actively edited mesh.
 - **Face Separation & Extrusion Logic (Push/Pull):**
   - **Separation:** A user can slice a Face loose from the parent mesh, converting its specific vertex indices into a discrete flat 2D `THREE.Mesh` capable of independent routing or serving as a thin boundary.
   - **Extrusion Math:** When a selected face is "pulled", its normal vector determines the extrusion axis. As the face translates along the normal via mouse delta, the underlying array buffer dynamically recalculates, generating the bridging side-wall triangles necessary to connect the original core geometry to the newly offset outer boundary. This forms consistent, valid volumetric structures without relying on heavy external Boolean CSG operations.

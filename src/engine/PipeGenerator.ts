@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { PipeMetaMap, getPipeMaterial, animateFlowIndicators } from './PipeMaterials';
+import { getPipeMaterial, animateFlowIndicators } from './PipeMaterials';
+import type { PipeMetaMap } from './PipeMaterials';
 export { animateFlowIndicators };
 export type { PipeMetaMap };
 import { buildJunction, buildElbow } from './PipeFittings';
@@ -26,17 +27,9 @@ export function createStraightPipeMesh(
     // @ts-ignore
     group.metaMap = metaMap;
 
-    // Hollow annular cross-section for straight segments
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, radius, 0, Math.PI * 2, false);
-    const holePath = new THREE.Path();
-    const wallThickness = Math.max(0.02, radius * 0.15);
-    holePath.absarc(0, 0, radius - wallThickness, 0, Math.PI * 2, true);
-    shape.holes.push(holePath);
-
-    // Unit-length extruded tube; scaled per segment in Z
-    const edgeGeo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 16 });
-    edgeGeo.translate(0, 0, -0.5);
+    const edgeGeo = new THREE.CylinderGeometry(radius, radius, 1, 16, 1, false);
+    edgeGeo.rotateX(Math.PI / 2); // default along Y axis -> rotate to map length to Z axis
+    // The cylinder goes from Z = -0.5 to Z = 0.5 because length is 1, and the center is at 0.
 
     for (let i = 0; i < points.length; i++) {
         const vColor = metaMap.vertex[i]?.color || hexColor;

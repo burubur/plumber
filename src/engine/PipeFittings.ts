@@ -54,11 +54,12 @@ export function buildJunction(
     dirs.forEach(rawDir => {
         const d = rawDir.clone().normalize();
 
-        // ── Arm stub: hollow annular tube from centre outward ────────────────
-        const armGeo = new THREE.ExtrudeGeometry(armShape,
-            { depth: ARM, bevelEnabled: false, curveSegments: 20 });
+        // ── Arm stub: solid tube from centre outward ────────────────
+        const armGeo = new THREE.CylinderGeometry(outerR, outerR, ARM, 16);
+        armGeo.rotateX(Math.PI / 2); // cylinder along Z
+        armGeo.translate(0, 0, ARM / 2);
+
         const arm = new THREE.Mesh(armGeo, mat);
-        // Align Z → d (handle the degenerate case where d ≈ -Z)
         if (d.dot(Z) > -0.9999) {
             arm.quaternion.setFromUnitVectors(Z, d);
         } else {
@@ -68,8 +69,8 @@ export function buildJunction(
 
         const mouthPos = d.clone().multiplyScalar(ARM);
 
-        // ── Flat annular end-cap (reveals bore hole at the mouth) ────────────
-        const capGeo = new THREE.ShapeGeometry(annulus(outerR, innerR), 24);
+        // ── Flat cap (solid) ────────────
+        const capGeo = new THREE.CircleGeometry(outerR, 24);
         const cap = new THREE.Mesh(capGeo, mat);
         cap.position.copy(mouthPos);
         if (d.dot(Z) > -0.9999) {
@@ -80,8 +81,8 @@ export function buildJunction(
         group.add(cap);
 
         // ── Collar ring at the mouth (wider socket hub) ──────────────────────
-        const colGeo = new THREE.ExtrudeGeometry(collarShape,
-            { depth: COLLAR, bevelEnabled: false, curveSegments: 24 });
+        const colGeo = new THREE.CylinderGeometry(outerR * 1.18, outerR * 1.18, COLLAR, 24);
+        colGeo.rotateX(Math.PI / 2);
         colGeo.translate(0, 0, -COLLAR / 2);
         const collar = new THREE.Mesh(colGeo, mat);
         collar.position.copy(mouthPos);

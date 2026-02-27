@@ -59,11 +59,10 @@ export function getPipeMaterial(hexColor: string) {
     const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(hexColor),
         roughness: 0.3,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 1.0,
-        side: THREE.DoubleSide,
+        metalness: 0.2,
         map: sharedChevronTexture,
+        side: THREE.DoubleSide,
+        opacity: 1.0,
     });
 
     _pipeMaterials[hexColor] = mat;
