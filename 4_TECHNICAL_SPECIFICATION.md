@@ -30,9 +30,19 @@ plumber/
 
 ## 3. Entity Component Architecture (The "Blender" Approach)
 To support massive MEP networks practically without generating monolithic, hard-to-edit meshes, Plumber handles data through a hierarchical graph natively:
+
+### 3.1 Pipeline Architecture
 - **Vertices (Joint Data-Blocks):** Fundamentally tracked via `Vector3` coordinates and represented physically by `THREE.SphereGeometry()`.
 - **Edges (Segment Lines):** Connect vertices directionally using `THREE.CylinderGeometry()`.
 - **Dependency Pipeline (THREE.Group):** Assembled within dynamic `Group` instances, the system allows iterating over joints easily. Moving a vertex updates its `Vector3`, triggering an immediate `.lookAt()`, scale, and translation cascade across connected edge meshes ensuring structurally tight plumbing.
+
+### 3.2 Extrudable Structural Architecture
+To provide contextual obstacles and boundaries (walls, floors), the system employs manipulable architectural primitives governed by the same hierarchical philosophy:
+- **Base Primitive (The Extrudable Box):** Initiated as a standard `THREE.BoxGeometry` (or constructed via primitives), acting as the foundational clay. Structural geometry is maintained natively via `THREE.BufferGeometry` attributes (positions, normals, indices).
+- **Sub-Object Selection (Faces/Edges/Vertices):** To emulate SketchUp and Blender editing, raycasting interprets hits not just at the `THREE.Mesh` object level, but calculates precise intersections against the underlying index groups (Faces) to determine the exact 2D plane selected by the user.
+- **Face Separation & Extrusion Logic (Push/Pull):**
+  - **Separation:** A user can slice a Face loose from the parent mesh, converting its specific vertex indices into a discrete flat 2D `THREE.Mesh` capable of independent routing or serving as a thin boundary.
+  - **Extrusion Math:** When a selected face is "pulled", its normal vector determines the extrusion axis. As the face translates along the normal via mouse delta, the underlying array buffer dynamically recalculates, generating the bridging side-wall triangles necessary to connect the original core geometry to the newly offset outer boundary. This forms consistent, valid volumetric structures without relying on heavy external Boolean CSG operations.
 
 ## 4. Data Flow & Interaction Logic (Raycasting)
 The core challenge is translating a 2D mouse click into a 3D coordinate precisely targeting snapping, grid arrays, or structural features.
