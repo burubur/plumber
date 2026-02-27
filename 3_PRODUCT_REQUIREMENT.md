@@ -37,13 +37,13 @@ To ensure realistic representation of standard architectural plumbing systems, t
     - **Inner Diameter (ID) & Wall Thickness:** Pipes are explicitly hollow. Their internal radius is defined by subtracting the standardized wall thickness (e.g., Schedule 40, Schedule 80, or SDR 11) from the Outer Diameter. This ensures realistic fluid volume representation and accurate visual intersections when looking down open tube ends.
 - **Couplings (Default Joints):** Flat, straight cylindrical sleeves/collars (slightly wider than the pipe) connecting two perfectly co-linear straight pipes, eliminating artificial "rounded" spherical intersections on straight lines.
 - **Dynamic Elbows (Angled Joints):** Any joint deviating from a perfectly straight 180° line seamlessly generates an anatomically swept PVC-style elbow (using Bezier curves), featuring structural collars at both incident junction points. This natively handles 90°, 45°, and arbitrary routing angles.
-- **Tees & Y-Ducts (Wyes):** Three-way structural intersections. T-ducts connect branching flows perpendicularly, while Y-ducts spread flows angularly. The application auto-detects the difference based on the angles of the connected arms.
-- **Crosses:** Four-way structural intersections handling intersecting flows simultaneously.
+- **Tees & Y-Ducts (Wyes):** Three-way structural intersections. T-ducts connect branching pipes perpendicularly, while Y-ducts spread pipes angularly. The application auto-detects the difference based on the angles of the connected arms.
+- **Crosses:** Four-way structural intersections handling intersecting pipes simultaneously.
 - **Reducers:** Asymmetric conical transition joints connecting localized pipes of differing diametric widths cleanly.
 - **Valves:** Operational inline control mechanisms represented visually with a main body and a perpendicularly mounted circular control wheel handle. 
 - **End Caps (Covers):** ~~Removed~~ — open pipe ends are left as-is (plain joint) and terminated naturally by the network boundary.
 - **Threaded Faucet Sockets:** End-point adapters transitioning a standard straight pipe segment into a threaded termination for faucet or fixture attachment.
-- **Taps / Faucets:** Functional output fixtures attached to terminating sockets to dispense flow.
+- **Taps / Faucets:** Functional output fixtures attached to terminating sockets.
 
 **Terminal Constraints:**
 In realistic plumbing applications, terminal pipe ends may be left open for connection to fixtures or future extensions. Where required, users can assign a **Faucet Socket**, **Tap**, or **Reducer** to the terminal joint using the Fittings Catalog sidebar.
@@ -92,7 +92,6 @@ To effortlessly build structural plumbing networks, generating elements relies o
 - **Manual Dimensioning:** While an axis is locked mid-draw, a user can type a numeric value (e.g., `-15`) and press `Enter` to forcibly draw a segment exactly 15 inches along that rigid dimension.
 - **Seamless Continual Routing:** Confirming a segment via `Enter` immediately sets up the next coordinate, allowing the user to seamlessly chain numeric segments (e.g., hit `X`, type `5`, `Enter`, hit `Z`, type `10`, `Enter`) without utilizing the mouse.
 - **Explicit Pipe Sizing & Nominal Diameters:** Users explicitly select a Nominal Pipe Size (NPS) (e.g., ½", ¾", 2") prior to drawing. Existing pipe sections can be selected in Edit Mode to instantly override or recalculate their physical geometric diameter.
-- **Flow Direction Mechanics:** Volumetric pipes imply directionality (pressure moving from source to sink). Visual flow indicators (like faint moving arrows mapped onto the pipe material) show which way fluid travels. Mechanical components like Check Valves explicitly resolve orientation against this directional flow natively.
 
 ### Journey 3: Granular Editing & Dynamic View Modes
 **As a** user, **I want to** precisely select pipeline nodes or segments, switch views to clearly see endpoints, and selectively delete them, **so that** I can correct routing mistakes logically.
