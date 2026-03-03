@@ -247,7 +247,7 @@ export class InteractionManager {
         this.engine.scene.add(newMesh);
         this.buildStructures.push(newMesh);
 
-        this.store.statusText = 'Status: Face separated into new structure boundary.';
+        this.store.statusText = 'Status: Face separated into new structure boundary. Select it to edit.';
         if (this.stateManager) this.stateManager.saveState();
 
         // Deselect so we can edit it clearly
@@ -1261,7 +1261,11 @@ export class InteractionManager {
 
                             this.engine.transformControl.setSpace('local');
 
-                            this.store.statusText = `Status: Edit Mode — ${this.store.subSelectionMode} selected.`;
+                            if (this.store.subSelectionMode === 'face') {
+                                this.store.statusText = `Status: Edit Mode — face selected. Drag the arrow to pull/extrude.`;
+                            } else {
+                                this.store.statusText = `Status: Edit Mode — ${this.store.subSelectionMode} selected. Drag the axes to translate.`;
+                            }
 
                             const box = new THREE.Box3().setFromObject(this.activeFaceGizmo);
                             const centre = new THREE.Vector3();
