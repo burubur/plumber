@@ -2353,6 +2353,7 @@ export class InteractionManager {
         window.removeEventListener('keydown', this.onKeyDown);
         this.engine.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
         window.removeEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
+        window.removeEventListener('add-structure', this.handleAddStructure as EventListener);
         window.removeEventListener('toggle-xray', this.handleToggleXRay as EventListener);
         window.removeEventListener('separate-face', this.handleSeparateFace as EventListener);
         window.removeEventListener('plumber-undo', this.performUndo);
