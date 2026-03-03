@@ -1236,6 +1236,7 @@ export class InteractionManager {
                                     new THREE.MeshBasicMaterial({ color: 0xffff00, visible: false })
                                 );
                             }
+                            this.activeFaceGizmo.visible = true;
                             this.engine.scene.add(this.activeFaceGizmo);
 
                             this.activeFaceGizmo.position.copy(centerPos);
