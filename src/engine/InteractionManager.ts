@@ -262,6 +262,7 @@ export class InteractionManager {
         if (val && this.activeFaceGizmo && this.selectedElements.length > 0) {
             const struct = this.selectedElements[0].object as THREE.Mesh;
             if (struct && struct.userData.isStructure) {
+                this.activeFaceGizmo.updateMatrixWorld(true);
                 this.startingFaceGizmoPos.copy(this.activeFaceGizmo.position);
                 this.startingFaceGizmoMatrix.copy(this.activeFaceGizmo.matrixWorld);
                 const posAttr = struct.geometry.getAttribute('position');
@@ -289,6 +290,8 @@ export class InteractionManager {
         if (!this.activeFaceGizmo || this.selectedElements.length === 0 || !this.originalBoxVertices) return;
         const struct = this.selectedElements[0].object as THREE.Mesh;
         if (!struct || !struct.userData.isStructure) return;
+
+        this.activeFaceGizmo.updateMatrixWorld(true);
 
         // Gizmo moved in world space. Calculate transform from old gizmo to new gizmo in world space.
         const oldGizmoWorldInverse = new THREE.Matrix4().copy(this.startingFaceGizmoMatrix).invert();
@@ -1007,6 +1010,10 @@ export class InteractionManager {
                 this.engine.scene.add(this.drawState.activePipe);
             }
         } else if (this.store.appMode === 'select') {
+            if (this.engine.transformControl.dragging) {
+                return;
+            }
+
             this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
             this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
             this.raycaster.setFromCamera(this.mouse, this.engine.camera);
