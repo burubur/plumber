@@ -1249,15 +1249,9 @@ export class InteractionManager {
 
                             this.engine.transformControl.attach(this.activeFaceGizmo);
 
-                            if (this.store.subSelectionMode === 'face') {
-                                this.engine.transformControl.showX = Math.abs(gizmoNormal.x) > 0.9;
-                                this.engine.transformControl.showY = Math.abs(gizmoNormal.y) > 0.9;
-                                this.engine.transformControl.showZ = Math.abs(gizmoNormal.z) > 0.9;
-                            } else {
-                                this.engine.transformControl.showX = true;
-                                this.engine.transformControl.showY = true;
-                                this.engine.transformControl.showZ = true;
-                            }
+                            this.engine.transformControl.showX = true;
+                            this.engine.transformControl.showY = true;
+                            this.engine.transformControl.showZ = true;
 
                             this.engine.transformControl.setSpace('local');
 
