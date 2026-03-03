@@ -43,7 +43,7 @@ function toggleEditMode() {
         <Ruler />
     </button>
     <div class="divider"></div>
-    <button class="tool-btn" @click="addStructure('box')" title="Add Extrudable Box">
+    <button class="tool-btn" @click="addStructure('box')" title="Add Extrudable Box (B)">
         <Box />
     </button>
     <div class="divider"></div>

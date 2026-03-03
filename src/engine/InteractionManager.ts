@@ -2340,6 +2340,8 @@ export class InteractionManager {
                 this.store.setAppMode('guide');
             } else if (e.key === 'c' || e.key === 'C') {
                 this.centerView();
+            } else if (e.key === 'b' || e.key === 'B') {
+                this.handleAddStructure(new CustomEvent('add-structure', { detail: { type: 'box' } }));
             }
         }
 
