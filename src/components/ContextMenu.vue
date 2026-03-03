@@ -62,6 +62,11 @@ function toggleXRay() {
     window.dispatchEvent(new CustomEvent('toggle-xray'));
     store.contextMenuActive = false;
 }
+
+function separateFace() {
+    window.dispatchEvent(new CustomEvent('separate-face'));
+    store.contextMenuActive = false;
+}
 </script>
 
 <template>
@@ -104,9 +109,12 @@ function toggleXRay() {
           </div>
       </template>
 
-      <template v-if="store.contextMenuTarget === 'structure'">
+      <template v-if="store.contextMenuTarget === 'structure' || store.contextMenuTarget === 'structure-face'">
           <div class="menu-item" @click.stop="toggleXRay">
               <span style="margin-right: 8px;">👻</span> Toggle X-Ray
+          </div>
+          <div v-if="store.contextMenuTarget === 'structure-face'" class="menu-item" @click.stop="separateFace">
+              <span style="margin-right: 8px;">✂️</span> Separate Face
           </div>
       </template>
   </div>

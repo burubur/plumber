@@ -28,9 +28,9 @@ export class InteractionManager {
     };
     private previousHoveredElement: { mesh: THREE.Mesh | THREE.LineSegments | THREE.Points, material: THREE.Material | THREE.Material[] } | null = null;
 
-    // Extrudable Box State
     private activeFaceGizmo: THREE.Mesh | null = null;
     private startingFaceGizmoPos: THREE.Vector3 = new THREE.Vector3();
+    private startingFaceGizmoMatrix: THREE.Matrix4 = new THREE.Matrix4();
     private activeFaceIndices: number[] = [];
     private originalBoxVertices: Float32Array | null = null;
 
@@ -94,6 +94,7 @@ export class InteractionManager {
         this.handlePipePropertiesUpdate = this.handlePipePropertiesUpdate.bind(this);
         this.handleAddStructure = this.handleAddStructure.bind(this);
         this.handleToggleXRay = this.handleToggleXRay.bind(this);
+        this.handleSeparateFace = this.handleSeparateFace.bind(this);
         this.performUndo = this.performUndo.bind(this);
         this.performRedo = this.performRedo.bind(this);
         this.onContextMenu = this.onContextMenu.bind(this);
@@ -113,6 +114,7 @@ export class InteractionManager {
         window.addEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
         window.addEventListener('add-structure', this.handleAddStructure as EventListener);
         window.addEventListener('toggle-xray', this.handleToggleXRay as EventListener);
+        window.addEventListener('separate-face', this.handleSeparateFace as EventListener);
         window.addEventListener('plumber-undo', this.performUndo);
         window.addEventListener('plumber-redo', this.performRedo);
         window.addEventListener('plumber-center-view', this.centerView);
@@ -183,6 +185,77 @@ export class InteractionManager {
         }
     }
 
+    private handleSeparateFace() {
+        if (!this.store.isEditMode || this.store.subSelectionMode !== 'face' || this.selectedElements.length === 0 || this.activeFaceIndices.length === 0) return;
+        const struct = this.selectedElements[0].object as THREE.Mesh;
+        if (!struct || !struct.userData.isStructure) return;
+
+        const geo = struct.geometry as THREE.BufferGeometry;
+        const posAttr = geo.getAttribute('position');
+        const normAttr = geo.getAttribute('normal');
+
+        // Extract vertices for the new face
+        const newPositions: number[] = [];
+        const newNormals: number[] = [];
+        const indexAttr = geo.getIndex();
+
+        // Find all triangles that are fully within the activeFaceIndices
+        const trianglesCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
+        for (let t = 0; t < trianglesCount; t++) {
+            const a = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+            const b = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+            const c = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+            if (this.activeFaceIndices.includes(a) && this.activeFaceIndices.includes(b) && this.activeFaceIndices.includes(c)) {
+                newPositions.push(
+                    posAttr.getX(a), posAttr.getY(a), posAttr.getZ(a),
+                    posAttr.getX(b), posAttr.getY(b), posAttr.getZ(b),
+                    posAttr.getX(c), posAttr.getY(c), posAttr.getZ(c)
+                );
+                if (normAttr) {
+                    newNormals.push(
+                        normAttr.getX(a), normAttr.getY(a), normAttr.getZ(a),
+                        normAttr.getX(b), normAttr.getY(b), normAttr.getZ(b),
+                        normAttr.getX(c), normAttr.getY(c), normAttr.getZ(c)
+                    );
+                }
+            }
+        }
+
+        if (newPositions.length === 0) return;
+
+        const newGeo = new THREE.BufferGeometry();
+        newGeo.setAttribute('position', new THREE.Float32BufferAttribute(newPositions, 3));
+        if (newNormals.length > 0) {
+            newGeo.setAttribute('normal', new THREE.Float32BufferAttribute(newNormals, 3));
+        } else {
+            newGeo.computeVertexNormals();
+        }
+
+        const newMat = new THREE.MeshStandardMaterial({
+            color: 0x94a3b8,
+            transparent: true,
+            opacity: 0.8,
+            side: THREE.DoubleSide
+        });
+
+        const newMesh = new THREE.Mesh(newGeo, newMat);
+        newMesh.position.copy(struct.position);
+        newMesh.quaternion.copy(struct.quaternion);
+        newMesh.scale.copy(struct.scale);
+        newMesh.userData = { isStructure: true, type: 'box' };
+
+        this.engine.scene.add(newMesh);
+        this.buildStructures.push(newMesh);
+
+        this.store.statusText = 'Status: Face separated into new structure boundary.';
+        if (this.stateManager) this.stateManager.saveState();
+
+        // Deselect so we can edit it clearly
+        this.selectedElements = [];
+        this.engine.transformControl.detach();
+        this.updateSelectionState();
+    }
+
     public setJustDraggedGizmo(val: boolean) {
         this.justDraggedGizmo = val;
 
@@ -190,6 +263,7 @@ export class InteractionManager {
             const struct = this.selectedElements[0].object as THREE.Mesh;
             if (struct && struct.userData.isStructure) {
                 this.startingFaceGizmoPos.copy(this.activeFaceGizmo.position);
+                this.startingFaceGizmoMatrix.copy(this.activeFaceGizmo.matrixWorld);
                 const posAttr = struct.geometry.getAttribute('position');
                 if (posAttr) {
                     this.originalBoxVertices = new Float32Array(posAttr.array);
@@ -216,21 +290,34 @@ export class InteractionManager {
         const struct = this.selectedElements[0].object as THREE.Mesh;
         if (!struct || !struct.userData.isStructure) return;
 
-        // Gizmo moved in world space. We need delta in the Box's local space.
-        const startLocal = struct.worldToLocal(this.startingFaceGizmoPos.clone());
-        const currentLocal = struct.worldToLocal(this.activeFaceGizmo.position.clone());
-        const delta = currentLocal.sub(startLocal);
+        // Gizmo moved in world space. Calculate transform from old gizmo to new gizmo in world space.
+        const oldGizmoWorldInverse = new THREE.Matrix4().copy(this.startingFaceGizmoMatrix).invert();
+        const transformWorld = new THREE.Matrix4().multiplyMatrices(this.activeFaceGizmo.matrixWorld, oldGizmoWorldInverse);
+
+        // Map world-space transform to struct's local space
+        const boxMatrixWorldInverse = new THREE.Matrix4().copy(struct.matrixWorld).invert();
+        const localTransform = new THREE.Matrix4()
+            .multiplyMatrices(boxMatrixWorldInverse, transformWorld)
+            .multiply(struct.matrixWorld);
 
         const geo = struct.geometry as THREE.BufferGeometry;
         const posAttribute = geo.getAttribute('position');
         const posArray = posAttribute.array as Float32Array;
 
-        // Apply delta to only the active face vertices
+        const v = new THREE.Vector3();
+
+        // Apply local transform to only the active face vertices
         for (let i = 0; i < this.activeFaceIndices.length; i++) {
             const vIdx = this.activeFaceIndices[i];
-            posArray[vIdx * 3] = this.originalBoxVertices[vIdx * 3] + delta.x;
-            posArray[vIdx * 3 + 1] = this.originalBoxVertices[vIdx * 3 + 1] + delta.y;
-            posArray[vIdx * 3 + 2] = this.originalBoxVertices[vIdx * 3 + 2] + delta.z;
+            v.set(
+                this.originalBoxVertices[vIdx * 3],
+                this.originalBoxVertices[vIdx * 3 + 1],
+                this.originalBoxVertices[vIdx * 3 + 2]
+            );
+            v.applyMatrix4(localTransform);
+            posArray[vIdx * 3] = v.x;
+            posArray[vIdx * 3 + 1] = v.y;
+            posArray[vIdx * 3 + 2] = v.z;
         }
 
         posAttribute.needsUpdate = true;
@@ -802,8 +889,16 @@ export class InteractionManager {
     private onContextMenu(e: MouseEvent) {
         e.preventDefault();
         if (this.store.appMode === 'select' && this.selectedElements.length > 0) {
-            const hasStructure = this.selectedElements.some(el => el.userData && (el.userData.isStructure || el.userData.type === 'floor' || el.userData.type === 'wall'));
-            this.store.contextMenuTarget = hasStructure ? 'structure' : 'pipe';
+            const hasStructure = this.selectedElements.some(el => el.object && el.object.userData && (el.object.userData.isStructure || el.object.userData.type === 'guide'));
+            if (hasStructure) {
+                if (this.store.isEditMode && this.store.subSelectionMode === 'face' && this.activeFaceIndices.length > 0) {
+                    this.store.contextMenuTarget = 'structure-face';
+                } else {
+                    this.store.contextMenuTarget = 'structure';
+                }
+            } else {
+                this.store.contextMenuTarget = 'pipe';
+            }
             this.store.contextMenuActive = true;
             this.store.contextMenuPosition = { x: e.clientX, y: e.clientY };
             this.store.tooltipVisible = false;
@@ -2258,7 +2353,8 @@ export class InteractionManager {
         window.removeEventListener('keydown', this.onKeyDown);
         this.engine.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
         window.removeEventListener('update-pipe-properties', this.handlePipePropertiesUpdate as EventListener);
-        window.removeEventListener('add-structure', this.handleAddStructure as EventListener);
+        window.removeEventListener('toggle-xray', this.handleToggleXRay as EventListener);
+        window.removeEventListener('separate-face', this.handleSeparateFace as EventListener);
         window.removeEventListener('plumber-undo', this.performUndo);
         window.removeEventListener('plumber-redo', this.performRedo);
         window.removeEventListener('plumber-center-view', this.centerView);
