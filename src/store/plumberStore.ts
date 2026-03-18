@@ -24,8 +24,7 @@ export const usePlumberStore = defineStore('plumber', {
         statusText: 'Status: Ready. Draw a pipe.',
         canUndo: false,
         canRedo: false,
-
-        // View mode (toggled by W key) — render mode only, independent of selection mode
+        aaa           aaa    aa                                          aaaaaaaa aaaa a aa a a a a aaaaa
         isWireframeMode: false,
 
         // Selection depth mode (toggled by Tab key)
