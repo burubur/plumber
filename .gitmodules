@@ -1,0 +1,4 @@
+
+[submodule "blender-mcp"]
+	path = blender-mcp
+	url = https://github.com/burubur/blender-mcp.git
